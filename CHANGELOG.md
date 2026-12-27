@@ -2,6 +2,12 @@
 
 Every Skyledger update, newest first. Dates are in UTC.
 
+## 0.4.1 (2026-12-27)
+
+- The airports of Chișinău and Bishkek were each listed twice. Now each is listed once, which makes 1,969 airports.
+- Saved airlines that used a removed duplicate move to the airport's remaining code.
+- Corrected the number of airports and countries in the in-game notes for 0.4.0.
+
 ## 0.4.0 (2026-12-27)
 
 - 1,971 real airports in 233 countries and territories, up from 247 airports. Small island strips are in too.

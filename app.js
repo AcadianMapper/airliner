@@ -128,6 +128,7 @@ addEventListener('hashchange',()=>{if(location.hash.startsWith('#plan-')&&+locat
 addEventListener('resize',()=>world&&world.resize());
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>world&&world.draw());
 new MutationObserver(()=>world&&world.draw()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
-try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&C[s.base]){S=Object.assign(newAirline(s.base,s.name,s.code),{real:false,zones:false},s);useRealAircraft();useRealZones()}else{const o=JSON.parse(localStorage.getItem(OLD_KEY));if(o&&C[o.base]){migrate(o);save()}}}catch(e){S=null}
+try{const s=JSON.parse((localStorage.getItem(KEY)||'null').replace(/(?<!SB-)\bRMO\b/g,'KIV').replace(/(?<!SB-)\bBSZ\b/g,'FRU')); // two airports were listed twice in 0.4.0
+if(s&&C[s.base]){S=Object.assign(newAirline(s.base,s.name,s.code),{real:false,zones:false},s);useRealAircraft();useRealZones()}else{const o=JSON.parse(localStorage.getItem(OLD_KEY));if(o&&C[o.base]){migrate(o);save()}}}catch(e){S=null}
 render();
 fetch('land.json').then(r=>r.json()).then(t=>{LAND=topojson.feature(t,t.objects.land);if($('map'))render()}).catch(()=>toast('The map could not load. The rest of the game still works.'));

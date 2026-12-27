@@ -69,7 +69,7 @@ EU|Latvia|RIX,Riga,23.97,56.92,0.9,3200,2
 EU|Lithuania|VNO,Vilnius,25.29,54.63,0.7,2515,2;KUN,Kaunas,24.09,54.96,0.49,3250,2;PLQ,Palanga,21.09,55.97,0.49,2280,2
 EU|Luxembourg|LUX,Luxembourg,6.21,49.63,0.6,4000,1
 EU|Malta|MLA,Malta,14.48,35.86,0.5,3350,1
-EU|Moldova|KIV,Chisinau,28.93,46.93,0.7,3590,2;RMO,Chişinău,28.93,46.93,0.56,3590,2
+EU|Moldova|KIV,Chisinau,28.93,46.93,0.7,3590,2
 EU|Montenegro|TGD,Podgorica,19.25,42.36,0.2,2500,1
 EU|North Macedonia|SKP,Skopje,21.62,41.96,0.6,2950,1;OHD,Ohrid,20.74,41.18,0.42,2550,1
 EU|Serbia|BEG,Belgrade,20.31,44.82,1.7,3500,1;INI,Niš,21.86,43.34,0.49,2500,1;KVO,Morava,20.59,43.82,0.46,2265,1
@@ -92,7 +92,7 @@ NE|Iran|IKA,Tehran,51.15,35.42,9.5,4198,3.5;THR,Tehran Mehrabad,51.31,35.69,1.4,
 NE|Iraq|BGW,Baghdad,44.23,33.26,7.5,4000,3;BSR,Basra,47.66,30.55,0.71,4000,3;NJF,Najaf,44.41,31.99,0.48,3000,3;EBL,Erbil,43.95,36.24,0.41,4800,3;KIK,Kirkuk,44.35,35.47,0.35,2990,3;ISU,Sulaymaniyah,45.32,35.56,0.34,3499,3
 NE|Jordan|AMM,Amman,35.99,31.72,4,3660,3;ADJ,Amman Marka,35.99,31.97,1.6,3275,3;AQJ,Aqaba,35.02,29.61,0.49,3004,3
 NE|Kuwait|KWI,Kuwait City,47.97,29.23,3,4580,3
-NE|Kyrgyzstan|FRU,Bishkek,74.48,43.06,1.1,4204,6;BSZ,Bishkek Manas,74.48,43.06,0.35,4200,6;OSS,Osh,72.79,40.61,0.35,3212,6;IKU,Issyk,76.7,42.59,0.35,3800,6
+NE|Kyrgyzstan|FRU,Bishkek,74.48,43.06,1.1,4204,6;OSS,Osh,72.79,40.61,0.35,3212,6;IKU,Issyk,76.7,42.59,0.35,3800,6
 NE|Lebanon|BEY,Beirut,35.49,33.82,2.4,3800,2
 NE|Maldives|MLE,Malé,73.53,4.19,0.2,3400,5;GAN,Gan,73.15,-0.69,0.49,3658,5;HAQ,Hanimaadhoo,73.17,6.74,0.49,2465,5
 NE|Nepal|KTM,Kathmandu,85.36,27.7,1.5,3350,5.75;PHH,Pokhara,84.01,28.18,0.35,2500,5.75;BWA,Siddharthanagar,83.41,27.5,0.35,3000,5.75;BIR,Biratnagar,87.26,26.48,0.32,1505,5.75;KEP,Nepalgunj,81.67,28.1,0.19,1504,5.5;JKR,Janakpur,85.92,26.71,0.16,1006,5.75;LUA,Lukla,86.73,27.69,0.06,527,5.75
@@ -194,8 +194,6 @@ AF|Somalia|MGQ,Mogadishu,45.3,2.01,0.84,3184,3;BSA,Bosaso,49.14,11.28,0.35,2400,
 AF|Djibouti|JIB,Djibouti,43.16,11.55,0.53,3150,3
 AF|Eritrea|ASM,Asmara,38.91,15.29,0.52,3000,3
 AF|South Sudan|JUB,Juba,31.6,4.87,0.35,3100,2
-AF|Libya|TIP,Tripoli,13.16,32.66,1.2,3600,2;MJI,Tripoli Mitiga,13.29,32.89,0.71,3400,2;BEN,Benina,20.27,32.1,0.58,3576,2;LAQ,Al Albraq,21.95,32.79,0.49,3604,2;MRA,Misrata,15.06,32.33,0.39,3400,2;SEB,Sabha,14.47,26.99,0.26,3590,2
-EU|Moldova|KIV,Chisinau,28.93,46.93,0.7,3590,2;RMO,Chişinău,28.93,46.93,0.56,3590,2
 EU|Gibraltar|GIB,Gibraltar,-5.35,36.15,0.49,1829,1
 CA|Turks and Caicos Islands|PLS,Providenciales,-72.27,21.77,0.49,2316,-5
 CA|Cayman Islands|GCM,George Town,-81.36,19.29,0.49,2398,-5
@@ -225,7 +223,6 @@ CA|Montserrat|MNI,Gerald's Park,-62.19,16.79,0.49,600,-4
 CA|British Virgin Islands|EIS,Beef Island,-64.54,18.45,0.49,1415,-4
 CA|Saint Vincent and the Grenadines|SVD,Argyle,-61.15,13.16,0.49,2743,-4;MQS,Mustique,-61.18,12.89,0.08,992,-4
 NA|Bermuda|BDA,Bermuda,-64.68,32.36,0.49,2958,-4
-NE|Kyrgyzstan|FRU,Bishkek,74.48,43.06,1.1,4204,6;BSZ,Bishkek Manas,74.48,43.06,0.35,4200,6;OSS,Osh,72.79,40.61,0.35,3212,6;IKU,Issyk,76.7,42.59,0.35,3800,6
 EA|Cocos (Keeling) Islands|CCK,West Island,96.83,-12.19,0.49,2438,6.5
 CA|Anguilla|AXA,The Valley,-63.05,18.2,0.08,1665,-4
 EA|Christmas Island|XCH,Flying Fish Cove,105.69,-10.45,0.08,2103,7
