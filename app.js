@@ -3,13 +3,13 @@ const KEY='skyledger1',OLD_KEY='slotbound1',$=id=>document.getElementById(id);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('This browser is not letting the game save.')}};
 let toastTimer=0,world=null,armed='';
 function toast(t){if(!t)return;$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('on'),4500)}
-const NAV=[['Airline',[['Company',[['overview','Dashboard'],['company','Company page'],['updates','Updates']]]]],
+const NAV=[['Airline',[['Company',[['overview','Dashboard'],['company','Company page'],['options','Settings and reset'],['updates','Updates']]]]],
   ['Network',[['Planning',[['schedule','Scheduling'],['numbers','Flight numbers'],['route','Route evaluation'],['prices','Market analysis','market']]],['Ground',[['stations','Stations'],['airports','Countries']]]]],
   ['Fleet',[['Flight operations',[['fleet','Fleet management'],['maintenance','Maintenance'],['ops','Operations control']]],['Procurement',[['order','Aircraft catalog'],['used','Used aircraft']]]]],
   ['Sales',[['Capacity',[['cabins','Cabin configurations'],['loads','Load monitoring']]],['Fares and service',[['prices','Prices'],['service','Service profiles']]]]]];
 for(const g of NAV)for(const x of g[1])x[1]=x[1].filter(([k])=>isLive(k));
 const PARENT={country:'airports',airport:'airports',market:'route',plan:'fleet',type:'order',cabin:'cabins',profile:'service'};
-const PAGES={updates:updatesPage,country:countryPage,overview:dashboardPage,company:companyPage,stations:stationsPage,schedule:(a,b)=>schedulePage(a,b),airports:airportsPage,route:routePage,numbers:numbersPage,fleet:fleetPage,order:orderPage,used:usedPage,loads:loadsPage,prices:pricesPage,ops:opsPage,maintenance:maintenancePage,cabins:cabinsPage,cabin:cabinPage,service:servicePage,profile:profilePage,
+const PAGES={options:()=>companyPage('settings'),updates:updatesPage,country:countryPage,overview:dashboardPage,company:companyPage,stations:stationsPage,schedule:(a,b)=>schedulePage(a,b),airports:airportsPage,route:routePage,numbers:numbersPage,fleet:fleetPage,order:orderPage,used:usedPage,loads:loadsPage,prices:pricesPage,ops:opsPage,maintenance:maintenancePage,cabins:cabinsPage,cabin:cabinPage,service:servicePage,profile:profilePage,
   airport:a=>C[a]?airportPage(a):airportsPage(),market:(a,b)=>marketPage(a,b),plan:id=>plannerPage(+id),type:i=>typePage(+i)};
 let shown='';
 function headerInfo(){$('who').innerHTML=`<b class="code">${esc(S.code)}</b><span><b>${esc(S.name)}</b><br>${DAYS[today()]}, day ${S.day}</span><span>Money<br><b>∞</b></span><span>Reputation<br><b>${num(S.rep)}</b>${S.gain?` ${S.gain>0?'+':'−'}${Math.abs(S.gain)}`:''}</span>`;headClock()}
@@ -55,7 +55,7 @@ const ACT={
   week(){let n=[],pax=0,profit=0;for(let i=0;i<7;i++){flyDay();n=n.concat(S.news);pax+=S.last.pax;profit+=S.last.profit}S.news=[...new Set(n)].slice(-6);commit(`Seven days: ${num(pax)} passengers, ${money(profit)} profit.`)},
   slothour(v){UI.slotHour=UI.slotHour===+v?null:+v;render()},hour(v){const[a,h]=v.split(',');UI.hr[a]=+h;render()},
   slot(v){const[side,step]=v.split(','),p=plane(planFor),d=Math.max(0,D.days.findIndex(x=>x.ac===planFor)),l=leg(D,d,p.t),now=side==='D'?slotOf(D.from,l.dep):slotOf(D.to,l.arr);let by=(+step-now.step)*5;if(by>720)by-=DAY;if(by<-720)by+=DAY;D.dep=mod(D.dep+by);UI.hr={};render()},
-  cotab(v){UI.coTab=v;render()},schedtab(v){UI.schedTab=v;render()},conn(v){UI.conn=v;render()},rday(v){UI.ratingDay=+v;render()},
+  cotab(v){UI.coTab=v;if(location.hash==='#company')render();else location.hash='company'},schedtab(v){UI.schedTab=v;render()},conn(v){UI.conn=v;render()},rday(v){UI.ratingDay=+v;render()},
   openst(){const a=val('st-new');if(!a)return toast('Choose an airport first.');const e=openStation(a);commit(e||`Your station at ${C[a][0]} is open.`)},
   closest(a){if(S.flights.some(f=>f.from===a||f.to===a))return toast('Flights still use this station.');S.stations=S.stations.filter(x=>x!==a);commit(`The station at ${C[a][0]} is closed.`)},
   schedno(v){const f=S.flights.find(f=>f.no===+v);editDraft(f.no,f.days.find(x=>x.ac).ac);UI.hr={};render()},

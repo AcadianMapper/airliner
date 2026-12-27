@@ -2,6 +2,11 @@
 
 Every Skyledger update, newest first. Dates are in UTC.
 
+## 0.2.1 (2026-12-27)
+
+- Reset your airline from the Airline menu, under **Settings and reset**. It asks you to press twice.
+- The dashboard links there too.
+
 ## 0.2.0 (2026-12-27)
 
 Slotbound is now called Skyledger.
