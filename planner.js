@@ -5,14 +5,23 @@ const opt = (v,t,on) => `<option value="${v}"${on?' selected':''}>${t}</option>`
 const money = n => (n<0?'−$':'$')+Math.abs(Math.round(n)).toLocaleString('en-US');
 const pips = n => `<span class="pips" role="img" aria-label="${n} of 10">${'<i class="on"></i>'.repeat(n)}${'<i></i>'.repeat(10-n)}</span>`;
 const linkA = a => `<a href="#airport-${a}">${C[a][0]}</a> (${a})`;
-const places = sel => [S.base,...inReach()].map(a=>opt(a,`${C[a][0]} (${a})`+(a===S.base?' · base':` · ${km(S.base,a)} km`)+(hasAccess(COUNTRY[a])?'':' · needs a permit'),a===sel)).join('');
+// Airports are typed, not picked from a list of two thousand. The browser suggests matches by name, code or country.
+const placeName = a => C[a]?`${C[a][0]} (${a})`:'';
+const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+function findPlace(text){const t=(text||'').trim(),m=t.match(/\(([A-Z]{3})\)$/),code=t.toUpperCase();if(m&&C[m[1]])return m[1];if(C[code])return code;const q=plain(t);if(q.length<3)return'';
+  return BY_SIZE.find(a=>plain(C[a][0])===q)||BY_SIZE.find(a=>plain(C[a][0]).startsWith(q))||BY_SIZE.find(a=>plain(C[a][0]).includes(q))||''}
+const picker = (id,sel,attrs='',list='reach') => `<input id="${id}" class="place" list="list-${list}" value="${esc(placeName(sel))}" placeholder="City or code" data-place autocomplete="off" spellcheck="false" ${attrs}>`;
+let listKey='';
+// The suggestion lists stay in the page and are only rebuilt when your reach or your permits change.
+function fillLists(){const all=$('list-all'),reach=$('list-reach');if(!all.firstChild)all.innerHTML=BY_SIZE.map(a=>`<option value="${esc(placeName(a))}">${COUNTRY[a]}</option>`).join('');
+  if(!S)return;const open=new Set(reachable()),k=S.base+tier()+open.size;if(k===listKey)return;listKey=k;reach.innerHTML=[S.base,...[...inReach()].sort((a,b)=>C[b][3]-C[a][3])].map(a=>`<option value="${esc(placeName(a))}">${COUNTRY[a]}${a===S.base?', your base':`, ${km(S.base,a)} km${open.has(a)?'':', needs a permit'}`}</option>`).join('')}
 const pct = (n,lo,hi) => `<span class="${n<lo?'bad':n<hi?'warn':'good'}">${Math.round(n)}%</span>`;
 const cabinTags = p => {const s=seats(p);return`<span class="tag y">Y ${s.y}</span> <span class="tag c">C ${s.c}</span>`};
 const cabinOptions = (t,sel) => cabinsFor(t).map(c=>opt(c.id,`${esc(c.name)} (Y ${c.y.n}, C ${c.c.n})`,c.id===sel)).join('');
 const upText = u => u?pct(u.ratio*100,100,130):'<span class="mut">–</span>';
 
 function newDraft(id,from,to){const p=plane(id),L=legsOf(id),last=L.filter(l=>l.d===0).pop(),at=last?last.to:p.loc;from=from||at;
-  to=to&&to!==from?to:from!==S.base?S.base:reachable().filter(a=>km(from,a)<=TYPES[p.t][2]).sort((a,b)=>demand(from,b)/(1+rival(from,b).n)-demand(from,a)/(1+rival(from,a).n))[0]||reachable()[0];
+  to=to&&to!==from?to:from!==S.base?S.base:reachable().filter(a=>a!==from&&km(from,a)<=TYPES[p.t][2]&&RUNWAY[a]>=TYPES[p.t][12]).sort((a,b)=>demand(from,b)/(1+rival(from,b).n)-demand(from,a)/(1+rival(from,a).n))[0]||reachable()[0];
   D={no:nextNo(),from,to,dep:last?mod(last.ready):420,px:1,svc:1,days:emptyDays(id),fresh:true};planFor=id;if(D.to){const m=nextFree(D,id);if(m>=0)D.dep=m}}
 const editDraft = (no,id) => {D=JSON.parse(JSON.stringify(S.flights.find(f=>f.no===no)));D.fresh=false;planFor=id};
 
@@ -26,8 +35,8 @@ function plannerPage(id){const p=plane(id);if(!p)return fleetPage();const T=TYPE
 function flightForm(id,p,fixed){const other=S.flights.filter(f=>f.no!==D.no);
   return`<section class="card"><div class="row" style="justify-content:space-between"><h2>${D.fresh?'Assign a new flight':'Edit flight '+flightNo(D.no)}</h2>${D.fresh?'':'<button class="s" data-act="new">New flight number</button>'}</div>
   <div class="row end"><label>Flight number<span class="row"><b>${esc(S.code)}</b><input id="f-no" type="number" min="1" max="9999" value="${D.no}" style="width:90px" data-in="no"${D.fresh?'':' disabled'}></span></label>
-  ${fixed?`<label>Aircraft<select id="f-ac" data-in="ac">${S.fleet.map(q=>opt(q.id,`${q.reg} · ${TYPES[q.t][0]}`,q.id===id)).join('')}</select></label></div>`:`<label>From<select id="f-from" data-in="from"${D.fresh?'':' disabled'}>${places(D.from)}</select></label>
-  <label>To<select id="f-to" data-in="to"${D.fresh?'':' disabled'}>${opt('','Choose one')}${places(D.to)}</select></label>
+  ${fixed?`<label>Aircraft<select id="f-ac" data-in="ac">${S.fleet.map(q=>opt(q.id,`${q.reg} · ${TYPES[q.t][0]}`,q.id===id)).join('')}</select></label></div>`:`<label>From${picker('f-from',D.from,`data-in="from"${D.fresh?'':' disabled'}`)}</label>
+  <label>To${picker('f-to',D.to,`data-in="to"${D.fresh?'':' disabled'}`)}</label>
   <button data-act="reverse"${D.fresh?'':' disabled'}>Reverse</button></div>`}
   <div class="row end" style="margin-top:8px"><label>Departure (home time)<input id="f-dep" type="time" step="300" value="${hm(D.dep)}" data-in="dep"></label>
   <label>Price<select id="f-px" data-in="px">${[[.8,'Route price −20%'],[.9,'Route price −10%'],[1,'Route price'],[1.1,'Route price +10%'],[1.25,'Route price +25%']].map(([v,t])=>opt(v,t,v===D.px)).join('')}</select></label>
@@ -79,7 +88,7 @@ function planTools(id){const targets=S.fleet.filter(p=>p.id!==id);if(!targets.le
   return`<section class="card"><h2>Transfer flight plan</h2><div class="row end"><label>Target aircraft<select id="tgt">${targets.map(p=>opt(p.id,`${p.reg} · ${TYPES[p.t][0]}`)).join('')}</select></label><label class="in"><input type="checkbox" id="tadj" checked>Use the target's best cruise speed</label><label class="in"><input type="checkbox" id="tsafe" checked>Only transfer without errors</label><button data-act="transferplan">Transfer</button></div><small>Without the last option the plan moves even if flights no longer fit. Those are marked red and get cancelled until you fix them.</small></section>`}
 function sidebar(id,p,T,u){return`<section class="card"><h2>Aircraft</h2><dl><dt>Maintenance ratio</dt><dd>${upText(u)}</dd><dt>Condition</dt><dd>${pct(p.cond,60,85)}</dd><dt>${inAir(p)?'Flying to':'Location'}</dt><dd>${linkA(p.loc)}</dd><dt>Age</dt><dd>${ageOf(p).toFixed(1)} years</dd><dt>Range</dt><dd>${T[2].toLocaleString('en-US')} km</dd><dt>Turnaround</dt><dd>${T[4]} min + restocking</dd><dt>Weekly flying</dt><dd>${u?Math.round(u.fly/60)+' h':'0 h'}</dd></dl><p><small>Below 100% maintenance the condition falls. Under 60% condition, flights start to fail.</small></p></section>
   <section class="card"><h2>Cabin</h2><p><b>${esc(cabinOf(p).name)}</b><br>${cabinTags(p)} · ${T[8]} t cargo</p><div class="row"><select id="cab" aria-label="Cabin">${cabinOptions(p.t,p.cab)}</select><button data-act="cabin">Change</button></div><small>A refit takes the aircraft out for one day.${isLive('cabins')?' <a href="#cabins">Edit cabins</a>':''}</small></section>
-  <section class="card"><h2>Transfer flight</h2><p>Move the empty aircraft from ${C[p.loc][0]}.</p><div class="row"><select id="ferry" aria-label="Transfer to">${places(p.loc)}</select><button data-act="ferry">Book</button></div></section>
+  <section class="card"><h2>Transfer flight</h2><p>Move the empty aircraft from ${C[p.loc][0]}.</p><div class="row">${picker('ferry',S.base===p.loc?'':S.base,'aria-label="Transfer to"')}<button data-act="ferry">Book</button></div></section>
   <section class="card"><h2>Settings</h2><label class="field">Nickname<input id="nick" maxlength="24" value="${esc(p.nick)}" data-in="nick"></label><p></p><button class="d" data-act="sell">Sell aircraft</button></section>`}
 
 // ---------- changes ----------
@@ -104,7 +113,7 @@ function movePlan(id,to,adjust,safe){const before=JSON.stringify(S.flights),mine
   mine.forEach(f=>f.days.forEach(x=>{if(x.ac===id){x.ac=to;if(adjust)x.adj=0}}));
   if(safe)for(const f of mine){const e=flightProblem(f);if(e){S.flights=JSON.parse(before);return`Nothing moved. ${flightNo(f.no)}, ${e}`}}
   mine.forEach(stamp);return''}
-function ferry(p,to){const d=km(p.loc,to);if(to===p.loc)return'It is already there.';if(p.due>S.day)return'It has not been delivered yet.';if(p.busy>nowAbs())return'It is busy. Wait until it is back on the ground.';if(d>TYPES[p.t][2])return`${d} km is out of range.`;
+function ferry(p,to){const d=km(p.loc,to);if(to===p.loc)return'It is already there.';if(RUNWAY[to]<TYPES[p.t][12])return`The runway at ${C[to][0]} is too short for it.`;if(p.due>S.day)return'It has not been delivered yet.';if(p.busy>nowAbs())return'It is busy. Wait until it is back on the ground.';if(d>TYPES[p.t][2])return`${d} km is out of range.`;
   p.busy=nowAbs()+block(p.t,d)+TYPES[p.t][4];p.why='transfer';p.loc=to;return''}
 function refit(p,cab){if(cab===p.cab)return'It already has that cabin.';p.cab=cab;if(p.due<=S.day&&S.flights.some(f=>f.days.some(x=>x.ac===p.id))){p.busy=Math.max(p.busy,S.day*DAY);p.why='refit'}return''}
 function sell(p){S.fleet=S.fleet.filter(x=>x!==p);S.flights.forEach(f=>f.days.forEach(x=>{if(x.ac===p.id)x.ac=0}));S.flights=S.flights.filter(f=>f.days.some(x=>x.ac))}

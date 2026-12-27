@@ -15,15 +15,15 @@ let shown='';
 function headerInfo(){$('who').innerHTML=`<b class="code">${esc(S.code)}</b><span><b>${esc(S.name)}</b><br>${DAYS[today()]}, day ${S.day}</span><span>Money<br><b>∞</b></span><span>Reputation<br><b>${num(S.rep)}</b>${S.gain?` ${S.gain>0?'+':'−'}${Math.abs(S.gain)}`:''}</span>`;headClock()}
 function render(){const[page,...args]=(location.hash.slice(1)||'overview').split('-'),name=PAGES[page]&&isLive(page)?page:'overview',view=$('view'),keep={},focus=document.activeElement&&document.activeElement.id;
   document.querySelectorAll('[id$=scroll]').forEach(e=>keep[e.id]=[e.scrollLeft,e.scrollTop]);
-  if(!S){$('nav').innerHTML=$('fly').innerHTML=$('who').innerHTML='';clearInterval(timer);speed=0;view.innerHTML=startPage();return}
-  const active=PARENT[name]||name,has=g=>g[1].some(s=>s[1].some(x=>x[2]?x[2]===name:x[0]===active&&name!=='market')),group=NAV.find(has);
-  const busiest=ownPairs()[0]||S.base+'-'+(reachable()[0]);
+  if(!S){$('nav').innerHTML=$('fly').innerHTML=$('who').innerHTML='';clearInterval(timer);speed=0;fillLists();view.innerHTML=startPage();return}
+  fillLists();const active=PARENT[name]||name,has=g=>g[1].some(s=>s[1].some(x=>x[2]?x[2]===name:x[0]===active&&name!=='market')),group=NAV.find(has);
+  const busiest=ownPairs()[0]||S.base+'-'+firstStop();
   $('nav').innerHTML=NAV.map(g=>`<details name="menu"><summary${g===group?' aria-current="true"':''}>${g[0]}</summary><div class="menu">${g[1].map(([h,items])=>`<div><small>${h}</small>${items.map(([k,n,m])=>`<a href="#${m?'market-'+busiest:k}"${(m?m===name:k===active&&name!=='market')?' aria-current="page"':''}>${n}</a>`).join('')}</div>`).join('')}</div></details>`).join('');
   headerInfo();
   view.innerHTML=PAGES[name](...args);$('ver').textContent='Skyledger '+VERSION;
   for(const id in keep)if($(id))[$(id).scrollLeft,$(id).scrollTop]=keep[id];
   opsTick();if($('map'))world=startMap($('map'),a=>{location.hash='airport-'+a});
-  if(focus&&$(focus))$(focus).focus({preventScroll:true});
+  if(focus&&$(focus)&&!('place'in $(focus).dataset))$(focus).focus({preventScroll:true});
   if(shown!==location.hash){if(shown)scrollTo(0,0);shown=location.hash}}
 // ---------- the clock ----------
 const SPEEDS=[0,15,60,240]; // game minutes per second
@@ -38,7 +38,7 @@ function tick(){if(!S)return setSpeed(0);const t=performance.now(),by=SPEEDS[spe
   if($('live'))$('live').innerHTML=liveLine();opsTick()}
 addEventListener('pagehide',()=>{if(S)save()});
 const commit=msg=>{save();render();toast(msg)};
-const val=id=>$(id)?$(id).value:'';
+const val=id=>{const e=$(id);return!e?'':'place'in e.dataset?findPlace(e.value||e.dataset.was):e.value};
 // Destructive buttons ask for a second press.
 function confirmPress(el,key){if(armed===key){armed='';return true}armed=key;const t=el.textContent;el.textContent='Press again to confirm';setTimeout(()=>{if(armed===key){armed='';if(el.isConnected)el.textContent=t}},3500);return false}
 function openPlan(id,from,to){newDraft(id,from,to);if(location.hash==='#plan-'+id)render();else location.hash='plan-'+id}
@@ -47,7 +47,7 @@ const cleanName=(n,d)=>(n||'').trim().slice(0,30)||d,cleanCode=c=>{c=(c||'').toU
 function findTime(pair){const m=nextFree({...D,dep:D.dep},planFor,pair);if(m<0)return toast(pair?'No departure leaves room for the return as well. Try fewer days, another airport or another aircraft.':'No time of day passes every check on the chosen days.');D.dep=m;D.days.forEach(x=>x.off=0);UI.hr={};render()}
 
 const ACT={
-  found(){const code=cleanCode(val('s-code'));if(!code)return toast('The code needs 2 or 3 letters or digits, and not only digits.');S=newAirline(val('s-base'),cleanName(val('s-name'),'My airline'),code);S.real=true;S.fleet.push(newPlane(0));S.seen=VERSION;mapState=null;D=K=V=null;UI.stops=null;UI.clock=1440;UI.region=UI.country='';location.hash='overview';commit()},
+  found(){if(!val('s-base'))return toast('Choose a home base from the suggestions.');const home=val('s-base');if(starter(home)<0)return toast(`The runway at ${C[home][0]} is too short for a base.`);const code=cleanCode(val('s-code'));if(!code)return toast('The code needs 2 or 3 letters or digits, and not only digits.');S=newAirline(val('s-base'),cleanName(val('s-name'),'My airline'),code);S.real=S.zones=true;S.fleet.push(newPlane(starter(home)));S.seen=VERSION;mapState=null;D=K=V=null;UI.stops=null;UI.clock=1440;UI.region=UI.country='';location.hash='overview';commit()},
   rename(){const code=cleanCode(val('set-code'));if(!code)return toast('The code needs 2 or 3 letters or digits, and not only digits.');S.name=cleanName(val('set-name'),S.name);S.code=code;commit('Saved.')},
   reset(v,el){if(!confirmPress(el,'reset'))return;S=null;D=null;mapState=null;try{localStorage.removeItem(KEY);localStorage.removeItem(OLD_KEY)}catch(e){}render()},
   region(v){UI.region=v;render()},maker(v){UI.maker=v;render()},seen(){S.seen=VERSION;save();render()},speed(v){setSpeed(+v)},notes(){},
@@ -77,7 +77,7 @@ const ACT={
   op(v,el){const o=val('op');if(!o)return;if(o==='clear'&&!confirmPress(el,'clear'))return;const e=planOp(planFor,o);newDraft(planFor);commit(e||'Done.')},
   transferplan(){const to=+val('tgt'),e=movePlan(planFor,to,$('tadj').checked,$('tsafe').checked);if(e)return toast(e);D=null;save();toast('The plan moved.');location.hash='plan-'+to},
   cabin(){const p=plane(planFor),e=refit(p,+val('cab'));commit(e||'The cabin is being changed.')},
-  ferry(){const p=plane(planFor),e=ferry(p,val('ferry'));if(!e)D=null;commit(e||`${p.reg} is on its way to ${C[p.loc][0]}.`)},
+  ferry(){const p=plane(planFor),to=val('ferry'),e=to?ferry(p,to):'Choose an airport first.';if(!e)D=null;commit(e||`${p.reg} is on its way to ${C[p.loc][0]}.`)},
   sell(v,el){if(inAir(plane(planFor)))return toast('It is in the air. Wait until it lands.');if(!confirmPress(el,'sell'))return;const p=plane(planFor);sell(p);D=null;save();location.hash='fleet';toast(`${p.reg} was sold.`)},
   // fleet
   selall(v){const ids=S.fleet.map(p=>p.id);UI.fleetSel=v==='all'?ids:v==='none'?[]:ids.filter(i=>!UI.fleetSel.includes(i));render()},
@@ -109,6 +109,7 @@ const fresh=()=>{UI.hr={};if(onSched())newDraft(planFor,D.from,D.to);else newDra
 const tired=()=>{const u=upkeep(planFor);return u&&u.ratio<1?` ${plane(planFor).reg} now gets only ${Math.round(u.ratio*100)}% of the maintenance time it needs.`:''};
 const newId=()=>Math.max(99,...S.cabins.map(c=>c.id),...S.profiles.map(p=>p.id))+1;
 const INPUT={
+  findap(v){location.hash='airport-'+v},
   clock(v){UI.clock=+v},kcrew(v){K.crew=+v},notes(v){S.notes=v.slice(0,2000);save()},coltime(v){UI.local=v==='local'},stc(v){UI.stCountry=v},
   ac(v){const id=+v;if(D.fresh)D.days.forEach(x=>{if(x.ac)x.ac=id});planFor=id},org(v){D=null;location.hash='schedule-'+v},dst(v,o){D=null;location.hash=`schedule-${o}-${v}`},kname(v){K.name=v.trim()||'My cabin'},kn(v,c){K[c].n=clampTo(Math.round(+v)||0,0,certified(K.t))},kseat(v,c){K[c].seat=+v},kextra(v,c){K[c].extra=+v},
   vname(v){V.name=v.trim()||'My service'},vpick(v,x){const[c,i,j]=x.split(',');V[c][i]=+j},
@@ -117,13 +118,16 @@ const INPUT={
   nick(v){plane(planFor).nick=v.trim();save()},stop(v,i){UI.stops[i]=v},
   sel(v,i,el){UI.fleetSel=el.checked?[...UI.fleetSel,+i]:UI.fleetSel.filter(x=>x!==+i)},price(v,k){const[key,c]=k.split(',');fareOf(key)[c]=+v;save()}};
 document.addEventListener('click',e=>{for(const m of document.querySelectorAll('nav details[open]'))if(!m.contains(e.target)||e.target.closest('.menu a'))m.open=false;const b=e.target.closest('[data-act]');if(b&&!b.disabled)ACT[b.dataset.act](b.dataset.v,b)});
-document.addEventListener('change',e=>{const f=INPUT[e.target.dataset.in];if(!f)return;f(e.target.value,e.target.dataset.v,e.target);render()});
+document.addEventListener('change',e=>{const f=INPUT[e.target.dataset.in];if(!f)return;let v=e.target.value;if('place'in e.target.dataset){if(!v)return;v=findPlace(v);if(!v){toast(`No airport matches “${e.target.value}”.`);render();return}}f(v,e.target.dataset.v,e.target);render()});
+// An airport field empties when you enter it, so that the browser suggests every match, and fills again if you leave it unchanged.
+document.addEventListener('focusin',e=>{const d=e.target.dataset;if(d&&'place'in d){d.was=e.target.value;if(d.was)e.target.placeholder=d.was;e.target.value=''}});
+document.addEventListener('focusout',e=>{const d=e.target.dataset;if(d&&'place'in d&&!e.target.value)e.target.value=d.was||''});
 document.addEventListener('input',e=>{if(e.target.dataset.in!=='price')return;const[k,c]=e.target.dataset.v.split(','),b=market(km(...k.split('-')))*(c==='c'?BUSINESS_RATE:c==='k'?CARGO_RATE:1);$('o-'+c).textContent=money(b*e.target.value/100)});
 addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('nav details[open]').forEach(m=>m.open=false)});
 addEventListener('hashchange',()=>{if(location.hash.startsWith('#plan-')&&+location.hash.slice(6)!==planFor)D=null;render()});
 addEventListener('resize',()=>world&&world.resize());
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>world&&world.draw());
 new MutationObserver(()=>world&&world.draw()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
-try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&C[s.base]){S=Object.assign(newAirline(s.base,s.name,s.code),{real:false},s);useRealAircraft()}else{const o=JSON.parse(localStorage.getItem(OLD_KEY));if(o&&C[o.base]){migrate(o);save()}}}catch(e){S=null}
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&C[s.base]){S=Object.assign(newAirline(s.base,s.name,s.code),{real:false,zones:false},s);useRealAircraft();useRealZones()}else{const o=JSON.parse(localStorage.getItem(OLD_KEY));if(o&&C[o.base]){migrate(o);save()}}}catch(e){S=null}
 render();
 fetch('land.json').then(r=>r.json()).then(t=>{LAND=topojson.feature(t,t.objects.land);if($('map'))render()}).catch(()=>toast('The map could not load. The rest of the game still works.'));

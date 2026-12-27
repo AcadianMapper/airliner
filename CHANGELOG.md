@@ -2,6 +2,15 @@
 
 Every Skyledger update, newest first. Dates are in UTC.
 
+## 0.4.0 (2026-12-27)
+
+- 1,971 real airports in 233 countries and territories, up from 247 airports. Small island strips are in too.
+- Type a city or airport code anywhere you choose an airport, and the game suggests matches.
+- Real time zones, including half hours such as India.
+- Small airports have fewer passengers, fewer slots and often no rivals. They appear on the map as you zoom in.
+- Some airports have short runways that only small aircraft can use.
+- Airlines saved in earlier versions still load, and planned flights keep their times and slots.
+
 ## 0.3.0 (2026-12-27)
 
 - 50 real aircraft types replace the invented ones, with their published seats, range, speed and runway needs.

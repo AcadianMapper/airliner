@@ -36,3 +36,8 @@ Then open http://localhost:8000. You need an internet connection, because the pa
 - `fonts/`: the Barlow font, under the SIL Open Font License in `fonts/LICENSE.txt`.
 
 Rival airlines are invented. Aircraft names belong to their makers, who have no part in this game.
+
+## Credits
+
+- Airport codes, names, locations and runways: [OurAirports](https://ourairports.com/data/), public domain.
+- City populations, used to estimate market sizes: [GeoNames](https://www.geonames.org), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

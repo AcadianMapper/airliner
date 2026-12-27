@@ -59,7 +59,7 @@ const TYPES = [
 const OLD_SPEED = [520,780,820,830,880,900,430,540,790,810,820,885,850,890], OLD_TURN = [25,40,50,60,90,105];
 const CLASSES = ['Propeller','Regional jet','Narrow-body','Wide-body'];
 const TIERS = [{n:'Local operator',at:0,km:1600,fleet:3},{n:'Regional airline',at:150,km:3500,fleet:8},{n:'National airline',at:700,km:7500,fleet:20},{n:'Intercontinental',at:2500,km:13500,fleet:50},{n:'Global carrier',at:7000,km:1e9,fleet:999}];
-const CURFEW = new Set('LHR ZRH FRA MUC SYD ADL DCA SAN HND ORY LGA BNE BER HAM YUL'.split(' '));
+const CURFEW = new Set('LHR ZRH FRA MUC SYD ADL DCA SAN HND ORY LGA BNE BER HAM YUL LCY ITM NRT SNA TSA WLG'.split(' '));
 const QUIET = new Set([...CURFEW, ...'CDG AMS BRU ARN CPH VIE NRT KIX TPE HKG BOS JFK LAX SFO SEA YYZ YVR MEL AKL MAD BCN'.split(' ')]);
 const SELL = [.6,.2,.12,.08]; // share of a flight's demand that books on the day, 1, 2 and 3 days before
 const CARGO_RATE = 2, BUSINESS_RATE = 2.6; // times the economy fare, per tonne and per seat
@@ -71,7 +71,7 @@ const mod = (m, n=DAY) => ((m%n)+n)%n;
 const hm = m => {m=mod(Math.round(m));return String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
 const kmMemo = {}, km = (a,b) => kmMemo[a+b]??(kmMemo[a+b]=distance(a,b));
 const distance = (a,b) => {const r=Math.PI/180,[,x1,y1]=C[a],[,x2,y2]=C[b],s=Math.sin((y2-y1)*r/2)**2+Math.cos(y1*r)*Math.cos(y2*r)*Math.sin((x2-x1)*r/2)**2;return Math.round(12742*Math.asin(Math.sqrt(Math.min(1,s))))};
-const zone = a => Math.round(C[a][1]/15); // approximate time zone from longitude
+const zone = a => ZONE[a]; // hours from UTC in standard time
 const toLocal = (a,m) => mod(m+(zone(a)-zone(S.base))*60, WEEK);
 const tier = () => TIERS.reduce((t,x,i)=>S.rep>=x.at?i:t,0);
 const plane = id => S.fleet.find(p=>p.id===id);
@@ -94,7 +94,7 @@ const sizeOf = a => Math.min(10,Math.round(3.2*Math.log2(1+C[a][3]))); // 0 to 1
 // ---------- slots ----------
 // Every airport hands out slots in 5-minute steps. Most are held by other airlines, so an hour can look open while single steps are full.
 const STEPS = 288; // steps in a day
-const units = a => {const p=C[a][3];return p>=15?14:p>=6?10:p>=2?8:6};
+const units = a => {const p=C[a][3];return p>=15?14:p>=6?10:p>=2?8:p>=.3||FIRST.has(a)?6:3};
 const closed = (a,h) => CURFEW.has(a)&&(h>=23||h<6);
 const slotMemo = {};
 // Slots that other airlines leave free, for every step of the week. Rivals that expand at an airport take some of them.
@@ -116,7 +116,7 @@ function hourLoad(a,day,h,use){let s=0,open=0;for(let k=0;k<12;k++){const i=day*
 function openShare(a,use={}){let n=0,all=0;for(let i=0;i<7*STEPS;i++)if(!closed(a,(i%STEPS)/12|0)){all++;if(freeSlots(a,i,use)>0)n++}return n/all}
 function nearestSlot(a,i,use){for(let k=1;k<=36;k++)for(const j of[i+k,i-k]){const q=mod(j,7*STEPS);if(!closed(a,(q%STEPS)/12|0)&&freeSlots(a,q,use)>0)return hm(q%STEPS*5)}return''}
 // Slots you were given stay yours for as long as the flight keeps its times.
-function stamp(f){const ctx={};f.days.forEach((x,d)=>{if(!x.ac){delete x.k;return}const r=check(f,d,x.ac,ctx[x.ac]=ctx[x.ac]||context(x.ac,f)),l=leg(f,d,plane(x.ac).t);if(!r.slotD&&!r.slotA)x.k=[l.dep,l.arr]})}
+function stamp(f){const ctx={};f.days.forEach((x,d)=>{if(!x.ac){delete x.k;return}const r=check(f,d,x.ac,ctx[x.ac]=ctx[x.ac]||context(x.ac,f)),l=leg(f,d,plane(x.ac).t);if(!r.slotD&&!r.slotA&&!r.nightD&&!r.nightA&&!r.noiseD&&!r.noiseA)x.k=[l.dep,l.arr]})}
 
 // ---------- checks ----------
 const CHECKS = [['time','Time window'],['perf','Aircraft performance'],['route','Route restrictions'],['slotD','Departure slot'],['nightD','Night departure'],['noiseD','Noise limit, departure'],['slotA','Arrival slot'],['nightA','Night arrival'],['noiseA','Noise limit, arrival']];
@@ -141,8 +141,8 @@ function check(f,d,id,ctx){const p=plane(id),T=TYPES[p.t],l=leg(f,d,p.t),dist=km
   for(const[side,a,m,word]of[['D',f.from,l.dep,'leaves'],['A',f.to,l.arr,'arrives']]){const s=slotOf(a,m),at=hm(toLocal(a,m)),h=s.hour;
     const held=f.days[d].k&&f.days[d].k[side==='D'?0:1]===m,full=!held&&freeSlots(a,s.i,ctx.use)<1,near=full&&nearestSlot(a,s.i,ctx.use);
     r['slot'+side]=full?`${a} has no free slot at ${at} local.${near?` The nearest is ${near}.`:''}`:'';
-    r['night'+side]=CURFEW.has(a)&&(h>=23||h<6)?`${a} is closed 23:00–06:00 and this ${word} at ${at} local.`:'';
-    r['noise'+side]=!f.old&&T[7]>=3&&QUIET.has(a)&&(h>=21||h<7)?`${a} bans loud aircraft 21:00–07:00 and this ${word} at ${at} local.`:''}
+    r['night'+side]=!held&&CURFEW.has(a)&&(h>=23||h<6)?`${a} is closed 23:00–06:00 and this ${word} at ${at} local.`:'';
+    r['noise'+side]=!f.old&&!held&&T[7]>=3&&QUIET.has(a)&&(h>=21||h<7)?`${a} bans loud aircraft 21:00–07:00 and this ${word} at ${at} local.`:''}
   return r}
 const context = (id,f) => ({use:slotUse(f.no),legs:legsOf(id,f)});
 const failure = r => CHECKS.map(([k])=>r[k]).find(Boolean)||'';
@@ -271,7 +271,8 @@ function demand(a,b){const d=km(a,b);return Math.round(70*Math.sqrt(C[a][3]*C[b]
 const businessDemand = (a,b) => Math.round(demand(a,b)*.12);
 const cargoDemand = (a,b) => Math.round(demand(a,b)*.15)/10;
 function rival(a,b){const k=pairKey(a,b),x=S.rival[k]||{n:0,cut:0},h=hash(k);
-  const n=h<.22?0:Math.max(1,Math.round(demand(a,b)/170*(.3+hash(k+'n')*.9)));return{n:Math.min(14,n+x.n),price:+(0.92+hash(k+'p')*.2-x.cut).toFixed(2)}}
+  const D=demand(a,b),none=FIRST.has(a)&&FIRST.has(b)?.22:D<60?1:D<150?.75:D<400?.45:.15; // small markets often have no rivals
+  const n=h<none?0:Math.max(1,Math.round(D/170*(.3+hash(k+'n')*.9)));return{n:Math.min(14,n+x.n),price:+(0.92+hash(k+'p')*.2-x.cut).toFixed(2)}}
 const market = d => Math.round(45+d*.105);
 const timeQ = h => h>=6&&h<10?1.35:h>=16&&h<20?1.3:h>=10&&h<16?1:h>=20&&h<23?.75:.35;
 
@@ -376,16 +377,21 @@ function useRealAircraft(){if(S.real)return;S.real=true;for(const f of S.flights
   S.cabins=S.cabins.filter(c=>!cabinProblem(c));S.book={};S.sold=S.clock?S.sold:0}
 // Types that are no longer built come refurbished: six years old and a little worn.
 function orderPlane(t,cab,due){const p=newPlane(t,cab,due);if(!TYPES[t][18]){p.born=due-2190;p.cond=92}return p}
+// Before version 0.4.0 time zones were guessed from the map. Flights planned then keep their home times and their slots.
+function useRealZones(){if(S.zones)return;S.zones=true;for(const f of S.flights)f.days.forEach((x,d)=>{const p=x.ac&&plane(x.ac);if(p){const l=leg(f,d,p.t);x.k=[l.dep,l.arr]}else delete x.k})}
 // Saves from the first version held daily round trips. Turn each into two flight numbers flown every day.
 function migrate(o){S=newAirline(o.base,'My airline','SB');Object.assign(S,{day:o.day,rep:o.rep,rival:o.rival||{},gain:o.gain||0});
   for(const[c,v]of Object.entries(o.fare||{}))S.fare[pairKey(o.base,c)]={y:v,c:v,k:100};
   for(const q of o.fleet){const p=newPlane(q.t,0);S.fleet.push(p);
     for(const r of q.trips){const b=oldBlock(q.t,km(S.base,r.to));
       S.flights.push({no:r.no,from:S.base,to:r.to,dep:mod(r.dep),px:1,svc:1,old:true,days:emptyDays(p.id)},{no:r.no+1,from:r.to,to:S.base,dep:mod(r.dep+b+OLD_TURN[q.t]),px:1,svc:1,old:true,days:emptyDays(p.id)})}}
-  useRealAircraft();S.stations=[...new Set(S.flights.flatMap(f=>[f.from,f.to]))].filter(a=>a!==S.base);
+  useRealAircraft();useRealZones();S.stations=[...new Set(S.flights.flatMap(f=>[f.from,f.to]))].filter(a=>a!==S.base);
   // Start each aircraft where its first flight of the day leaves from.
   for(const p of S.fleet){const l=legsOf(p.id)[0];if(l)p.loc=l.from}
   S.news=['Your airline moved to the new flight planner. Every round trip is now two flight numbers that you can edit by day.'];return S}
-const inReach = () => Object.keys(C).filter(a=>a!==S.base&&km(S.base,a)<=TIERS[tier()].km).sort((a,b)=>C[a][0].localeCompare(C[b][0]));
-
-const reachable = () => inReach().filter(a=>hasAccess(COUNTRY[a]));
+// The first aircraft has to suit the runway at home.
+const starter = a => [0,14,15].find(t=>RUNWAY[a]>=TYPES[t][12])??-1;
+let reachMemo=['',[]];
+const BY_NAME = Object.keys(C).sort((a,b)=>C[a][0].localeCompare(C[b][0])), BY_SIZE = [...BY_NAME].sort((a,b)=>C[b][3]-C[a][3]);
+const inReach = () => {const k=S.base+tier();if(reachMemo[0]!==k)reachMemo=[k,BY_NAME.filter(a=>a!==S.base&&km(S.base,a)<=TIERS[tier()].km)];return reachMemo[1]};
+const reachable = () => {const open={};return inReach().filter(a=>open[COUNTRY[a]]??(open[COUNTRY[a]]=hasAccess(COUNTRY[a])))};
