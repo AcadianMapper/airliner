@@ -3,21 +3,60 @@
 const DAY = 1440, WEEK = 10080;
 const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 const TYPES = [
-  // name, seats, range km, speed km/h, turnaround min, maintenance need, tier, noise 1-4, cargo t, class, maker, delivery days, smallest airport size, list price in millions
-  ['Puffin 50',50,1600,520,25,4,0,1,1,0,'Norrland Aircraft',1,0,17],
-  ['Kestrel 100',100,3200,780,40,4,1,2,3,1,'Kestrel Aero',2,1,34],
-  ['Heron 180',180,6000,820,50,5,2,2,6,2,'Heron Works',3,1,78],
-  ['Heron 220LR',220,7800,830,60,5,2,2,7,2,'Heron Works',3,1,96],
-  ['Albatross 300',300,13000,880,90,6,3,3,20,3,'Albatross Industries',4,3,212],
-  ['Condor 420',420,17500,900,105,6,4,4,28,3,'Albatross Industries',6,5,305],
-  ['Wren 19',19,1000,430,20,3,0,1,.4,0,'Norrland Aircraft',1,0,6],
-  ['Puffin 72',72,1500,540,30,4,1,1,2,0,'Norrland Aircraft',1,0,23],
-  ['Kestrel 76',76,3000,790,35,4,1,2,2,1,'Kestrel Aero',2,1,28],
-  ['Kestrel 125',125,4400,810,45,4,2,2,4,1,'Kestrel Aero',2,1,45],
-  ['Heron 150',150,5400,820,45,5,2,2,5,2,'Heron Works',3,1,66],
-  ['Albatross 250',250,14500,885,85,6,3,3,17,3,'Albatross Industries',4,3,188],
-  ['Tern 240ER',240,11000,850,75,6,3,2,16,3,'Tern & Gale',5,3,170],
-  ['Tern 260 Ultra',260,19500,890,95,7,4,3,18,3,'Tern & Gale',6,4,268]];
+  // Published figures, rounded. They vary by version and by source.
+  // name, seats with one class, range km, cruise km/h, turnaround min, maintenance need, tier, noise 1-4, cargo t, class, maker, delivery days, runway needed in m, list price in millions, seats across, certified seats, length m, shape, still built
+  ['Dash 8-300',50,1711,528,25,4,0,1,1,0,'De Havilland Canada',1,1180,17,4,56,25.7,'hp',0],
+  ['E190',104,4537,829,40,4,1,2,3,1,'Embraer',2,2100,45,4,114,36.3,'w2',0],
+  ['A320neo',180,6500,833,45,5,2,2,4,2,'Airbus',3,1951,110,6,195,37.6,'w2',1],
+  ['A321XLR',220,8700,833,55,5,2,2,5,2,'Airbus',4,2400,142,6,244,44.5,'w2',1],
+  ['787-9',330,14010,903,85,6,3,2,20,3,'Boeing',4,2900,292,9,420,62.8,'w2',1],
+  ['A350-1000',430,17000,903,95,6,4,2,26,3,'Airbus',5,2700,366,9,480,73.8,'w2',1],
+  ['Jetstream 31',19,1260,430,20,3,0,1,.4,0,'British Aerospace',1,1440,4,3,19,14.4,'lp',0],
+  ['Dash 8-400',78,2040,667,30,4,1,1,2,0,'De Havilland Canada',2,1425,33,4,90,32.8,'hp',0],
+  ['E175',78,4074,797,35,4,1,2,2,1,'Embraer',2,2244,48,4,88,31.7,'w2',1],
+  ['A220-100',120,6300,829,40,4,2,1,3,1,'Airbus',3,1463,81,5,133,35,'w2',1],
+  ['A319',150,6940,829,45,5,2,2,4,2,'Airbus',2,1850,89,6,156,33.8,'w2',0],
+  ['787-8',290,13529,903,80,6,3,2,16,3,'Boeing',4,2600,248,9,381,56.7,'w2',1],
+  ['767-300ER',260,11070,851,75,6,3,3,15,3,'Boeing',3,2650,217,7,351,54.9,'w2',0],
+  ['A350-900ULR',320,17964,903,90,7,4,2,18,3,'Airbus',6,2700,340,9,440,66.8,'w2',1],
+  ['Grand Caravan EX',12,1070,343,15,2,0,1,.3,0,'Cessna',1,660,3,3,14,12.7,'c1',1],
+  ['Twin Otter 400',19,1050,337,15,3,0,1,.4,0,'De Havilland Canada',1,455,7,3,19,15.8,'hs',1],
+  ['Saab 340B',34,1350,524,20,4,0,1,.6,0,'Saab',1,1285,10,3,36,19.7,'lp',0],
+  ['ATR 42-600',48,1302,556,20,4,0,1,.8,0,'ATR',1,1107,22,4,50,22.7,'hp',1],
+  ['ATR 72-600',72,1404,510,25,4,1,1,1.5,0,'ATR',1,1279,27,4,78,27.2,'hp',1],
+  ['CRJ200',50,2491,786,25,4,1,2,.7,1,'Bombardier',1,1770,24,4,50,26.8,'t2',0],
+  ['ERJ 145XR',50,3700,830,25,4,1,2,.7,1,'Embraer',1,2000,22,3,50,29.9,'t2',0],
+  ['CRJ700',70,2656,829,30,4,1,2,1.2,1,'Bombardier',2,1605,37,4,78,32.3,'t2',0],
+  ['CRJ900',88,2871,829,35,4,1,2,1.6,1,'Bombardier',2,1770,46,4,90,36.2,'t2',0],
+  ['CRJ1000',100,3004,829,35,4,1,2,1.8,1,'Bombardier',2,2120,50,4,104,39.1,'t2',0],
+  ['E170',72,3982,797,30,4,1,2,1.8,1,'Embraer',2,1644,41,4,78,29.9,'w2',0],
+  ['E195',118,4260,829,40,4,1,2,3,1,'Embraer',2,2179,52,4,124,38.7,'w2',0],
+  ['E190-E2',106,5460,833,35,4,1,1,3,1,'Embraer',3,1615,59,4,114,36.3,'w2',1],
+  ['E195-E2',136,5600,833,40,4,2,1,3.5,1,'Embraer',3,1840,69,4,146,41.5,'w2',1],
+  ['A220-300',145,6570,829,45,4,2,1,4,1,'Airbus',3,1890,91,5,160,38.7,'w2',1],
+  ['A319neo',150,6950,833,45,5,2,2,4,2,'Airbus',3,1829,101,6,160,33.8,'w2',1],
+  ['A320',180,6200,829,45,5,2,2,4,2,'Airbus',2,2100,98,6,186,37.6,'w2',0],
+  ['A321',220,5900,829,50,5,2,2,5,2,'Airbus',2,2210,114,6,236,44.5,'w2',0],
+  ['A321neo',232,7400,833,50,5,2,2,5,2,'Airbus',3,1988,129,6,244,44.5,'w2',1],
+  ['737-700',144,5570,837,40,5,2,2,3.5,2,'Boeing',2,2042,85,6,149,33.6,'w2',0],
+  ['737-800',184,5436,837,45,5,2,2,4,2,'Boeing',2,2316,102,6,189,39.5,'w2',0],
+  ['737-900ER',210,5460,837,50,5,2,2,4.5,2,'Boeing',2,3000,108,6,220,42.1,'w2',0],
+  ['737 MAX 8',184,6500,839,45,5,2,2,4,2,'Boeing',3,2500,121,6,210,39.5,'w2',1],
+  ['737 MAX 9',210,6100,839,50,5,2,2,4.5,2,'Boeing',3,2600,128,6,220,42.2,'w2',1],
+  ['757-200',220,7250,858,55,5,2,3,5,2,'Boeing',2,2070,80,6,239,47.3,'w2',0],
+  ['A330-200',300,13450,871,80,6,3,3,18,3,'Airbus',3,2770,238,8,406,58.8,'w2',0],
+  ['A330-300',350,11750,871,85,6,3,3,20,3,'Airbus',3,2770,264,8,440,63.7,'w2',0],
+  ['A330-900',350,13600,871,85,6,3,2,20,3,'Airbus',4,2770,296,8,480,63.7,'w2',1],
+  ['A350-900',360,15742,903,85,6,3,2,20,3,'Airbus',5,2600,317,9,440,66.8,'w2',1],
+  ['777-200ER',370,13080,892,90,6,3,3,22,3,'Boeing',3,3380,306,9,440,63.7,'w2',0],
+  ['777-300ER',440,13649,892,95,6,3,3,28,3,'Boeing',4,3050,375,10,550,73.9,'w2',0],
+  ['787-10',390,11720,903,90,6,3,2,22,3,'Boeing',4,2800,338,9,440,68.3,'w2',1],
+  ['747-400',500,13490,910,105,7,3,4,26,3,'Boeing',4,2955,265,10,660,70.7,'h4',0],
+  ['747-8',540,14320,908,110,7,4,3,30,3,'Boeing',5,3100,418,10,605,76.3,'h4',0],
+  ['A380-800',650,14800,903,120,7,4,3,24,3,'Airbus',6,3000,445,10,853,72.7,'d4',0],
+  ['Fokker 100',105,3170,780,30,4,1,2,1.8,1,'Fokker',1,1621,20,5,122,35.5,'t2',0]];
+// The first 14 took the place of invented types. Their old speeds and turnarounds keep the timetables of older saves intact.
+const OLD_SPEED = [520,780,820,830,880,900,430,540,790,810,820,885,850,890], OLD_TURN = [25,40,50,60,90,105];
 const CLASSES = ['Propeller','Regional jet','Narrow-body','Wide-body'];
 const TIERS = [{n:'Local operator',at:0,km:1600,fleet:3},{n:'Regional airline',at:150,km:3500,fleet:8},{n:'National airline',at:700,km:7500,fleet:20},{n:'Intercontinental',at:2500,km:13500,fleet:50},{n:'Global carrier',at:7000,km:1e9,fleet:999}];
 const CURFEW = new Set('LHR ZRH FRA MUC SYD ADL DCA SAN HND ORY LGA BNE BER HAM YUL'.split(' '));
@@ -97,7 +136,7 @@ function check(f,d,id,ctx){const p=plane(id),T=TYPES[p.t],l=leg(f,d,p.t),dist=km
   if(!r.time)for(const o of others){if(o.no===f.no&&o.d===d)continue;
     for(const k of[-WEEK,0,WEEK])if(l.dep<o.ready+k&&o.dep+k<l.ready){r.time=`The aircraft is busy with ${flightNo(o.no)} from ${hm(o.dep)} until ${hm(o.ready)}.`;break}
     if(r.time)break}
-  r.perf=dist>T[2]?`${dist} km is too far. This aircraft flies ${T[2]} km.`:l.b<lo||l.b>hi?`That needs ${cruise(dist,l.b)} km/h, which this aircraft can't cruise at.`:!f.old&&Math.min(sizeOf(f.from),sizeOf(f.to))<T[12]?`This aircraft needs airports of size ${T[12]} or more.`:'';
+  r.perf=dist>T[2]&&!f.old?`${dist} km is too far. This aircraft flies ${T[2]} km.`:l.b<lo||l.b>hi?`That needs ${cruise(dist,l.b)} km/h, which this aircraft can't cruise at.`:!f.old&&Math.min(RUNWAY[f.from],RUNWAY[f.to])<T[12]?(a=>`The ${T[0]} needs ${T[12]} m of runway and ${C[a][0]} has ${RUNWAY[a]} m.`)(RUNWAY[f.from]<RUNWAY[f.to]?f.from:f.to):'';
   r.route=routeRule(f.from,f.to);
   for(const[side,a,m,word]of[['D',f.from,l.dep,'leaves'],['A',f.to,l.arr,'arrives']]){const s=slotOf(a,m),at=hm(toLocal(a,m)),h=s.hour;
     const held=f.days[d].k&&f.days[d].k[side==='D'?0:1]===m,full=!held&&freeSlots(a,s.i,ctx.use)<1,near=full&&nearestSlot(a,s.i,ctx.use);
@@ -136,11 +175,11 @@ function upkeep(id,draft){const L=legsOf(id,draft);if(!L.length)return null;cons
 // A cabin is {y:{seat,n,extra},c:{seat,n,extra}}: seat model, number of seats, extra legroom in inches. Deck length is the limit.
 const SEATS = {y:[['Slimline',28,3],['Classic',30,5],['Easy Chair',33,7]], // name, pitch in inches, comfort
   c:[['Lounge',36,5,2/3],['Lounge Long',44,7,2/3],['Nightbed',62,10,1/2]]}; // business seats also have a width factor
-const abreast = t => {const n=TYPES[t][1];return n<25?3:n<80?4:n<130?5:TYPES[t][9]<3?6:n<280?8:10};
+const abreast = t => TYPES[t][14];
 const across = (t,c,seat) => c==='y'?abreast(t):Math.max(2,Math.round(abreast(t)*SEATS.c[seat][3]));
 const deck = t => TYPES[t][1]/abreast(t)*30;
 const classLength = (t,c,x) => x.n/across(t,c,x.seat)*(SEATS[c][x.seat][1]+x.extra);
-const certified = t => Math.floor(TYPES[t][1]*1.1);
+const certified = t => TYPES[t][15];
 const attendants = cab => Math.max(1,Math.ceil((cab.y.n+cab.c.n)/50))+(cab.c.n>12?1:0); // the legal minimum
 const cabinLength = cab => classLength(cab.t,'y',cab.y)+classLength(cab.t,'c',cab.c)+(cab.crew||0)/abreast(cab.t)*30; // each extra attendant takes a seat
 const fits = (t,c,seat,extra,free) => Math.max(0,Math.floor(free/(SEATS[c][seat][1]+extra)*across(t,c,seat)+1e-6));
@@ -326,18 +365,24 @@ function newAirline(base,name,code){return{v:2,base,name,code,day:1,rep:0,fleet:
 // New aircraft come off each production line one at a time, behind other airlines' orders.
 function deliveryDay(t){const wait=TYPES[t][11],queue=S.fleet.filter(p=>p.t===t&&p.due>S.day).map(p=>p.due),others=Math.round(hash(t+'line'+(S.day/7|0))*wait);
   return queue.length?Math.max(...queue)+wait:S.day+wait+others}
-// Three used aircraft a week: here today, but worn, and parked somewhere else.
+// Eight used aircraft a week: here today, but worn, and parked somewhere else.
 function usedOffers(){const w=(S.day-1)/7|0,open=reachable(),types=TYPES.map((x,i)=>i).filter(i=>TYPES[i][6]<=tier());
-  return[0,1,2].map(i=>{const h=n=>hash('used'+S.base+w+'-'+i+n);return{id:w+'-'+i,t:types[h('t')*types.length|0],cond:55+(h('c')*35|0),loc:open.length?open[h('l')*open.length|0]:S.base}}).filter(o=>!S.used.includes(o.id))}
+  return[0,1,2,3,4,5,6,7].map(i=>{const h=n=>hash('used'+S.base+w+'-'+i+n);return{id:w+'-'+i,t:types[h('t')*types.length|0],cond:55+(h('c')*35|0),loc:open.length?open[h('l')*open.length|0]:S.base}}).filter(o=>!S.used.includes(o.id))}
 const nextNo = () => {const used=new Set(S.flights.map(f=>f.no));let n=1;while(used.has(n))n++;return n};
 const emptyDays = (id=0) => DAYS.map(()=>({ac:id,off:0,adj:0}));
+// Aircraft from before version 0.3.0 become real types. Arrival times stay as they were, and the flights keep their rights.
+const oldBlock = (t,d) => Math.round((d/OLD_SPEED[t]*60+25)/5)*5;
+function useRealAircraft(){if(S.real)return;S.real=true;for(const f of S.flights){f.old=true;f.days.forEach((x,d)=>{const p=x.ac&&plane(x.ac);if(!p)return;const D=km(f.from,f.to),b=block(p.t,D),[lo,hi]=blockLimits(p.t,D);x.adj=clampTo(oldBlock(p.t,D)+x.adj,lo,hi)-b;const l=leg(f,d,p.t);x.k=[l.dep,l.arr]})}
+  S.cabins=S.cabins.filter(c=>!cabinProblem(c));S.book={};S.sold=S.clock?S.sold:0}
+// Types that are no longer built come refurbished: six years old and a little worn.
+function orderPlane(t,cab,due){const p=newPlane(t,cab,due);if(!TYPES[t][18]){p.born=due-2190;p.cond=92}return p}
 // Saves from the first version held daily round trips. Turn each into two flight numbers flown every day.
 function migrate(o){S=newAirline(o.base,'My airline','SB');Object.assign(S,{day:o.day,rep:o.rep,rival:o.rival||{},gain:o.gain||0});
   for(const[c,v]of Object.entries(o.fare||{}))S.fare[pairKey(o.base,c)]={y:v,c:v,k:100};
   for(const q of o.fleet){const p=newPlane(q.t,0);S.fleet.push(p);
-    for(const r of q.trips){const b=block(q.t,km(S.base,r.to));
-      S.flights.push({no:r.no,from:S.base,to:r.to,dep:mod(r.dep),px:1,svc:1,old:true,days:emptyDays(p.id)},{no:r.no+1,from:r.to,to:S.base,dep:mod(r.dep+b+TYPES[q.t][4]),px:1,svc:1,old:true,days:emptyDays(p.id)})}}
-  for(const f of S.flights)f.days.forEach((x,d)=>{const l=leg(f,d,plane(x.ac).t);x.k=[l.dep,l.arr]});S.stations=[...new Set(S.flights.flatMap(f=>[f.from,f.to]))].filter(a=>a!==S.base);
+    for(const r of q.trips){const b=oldBlock(q.t,km(S.base,r.to));
+      S.flights.push({no:r.no,from:S.base,to:r.to,dep:mod(r.dep),px:1,svc:1,old:true,days:emptyDays(p.id)},{no:r.no+1,from:r.to,to:S.base,dep:mod(r.dep+b+OLD_TURN[q.t]),px:1,svc:1,old:true,days:emptyDays(p.id)})}}
+  useRealAircraft();S.stations=[...new Set(S.flights.flatMap(f=>[f.from,f.to]))].filter(a=>a!==S.base);
   // Start each aircraft where its first flight of the day leaves from.
   for(const p of S.fleet){const l=legsOf(p.id)[0];if(l)p.loc=l.from}
   S.news=['Your airline moved to the new flight planner. Every round trip is now two flight numbers that you can edit by day.'];return S}

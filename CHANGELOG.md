@@ -2,6 +2,14 @@
 
 Every Skyledger update, newest first. Dates are in UTC.
 
+## 0.3.0 (2026-12-27)
+
+- 50 real aircraft types replace the invented ones, with their published seats, range, speed and runway needs.
+- Every airport has its real runway length, and an aircraft needs a long enough runway at both ends.
+- New aircraft drawings, and a catalog you can filter by maker.
+- Types that are no longer built come refurbished. The used market has eight offers a week.
+- Airlines saved in earlier versions still load. Aircraft you own become the closest real type and keep their flights.
+
 ## 0.2.1 (2026-12-27)
 
 - Reset your airline from the Airline menu, under **Settings and reset**. It asks you to press twice.

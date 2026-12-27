@@ -1,12 +1,13 @@
 // Versions. Every release adds an entry here, newest first. Pages in LATER exist but are not in the game yet.
 const RELEASES = [
+  {v:'0.3.0',day:'27 December 2026',name:'Real aircraft',notes:['50 real aircraft types, from the Cessna Grand Caravan to the A380, with their published seats, range, speed and runway needs.','Every airport has its real runway length, and an aircraft needs a long enough runway at both ends.','New drawings for every type, to scale, and a catalog you can filter by maker.','Types that are no longer built come refurbished. The used market has eight offers a week.','The aircraft you already own became the closest real type, and their flights carry on.']},
   {v:'0.2.1',day:'27 December 2026',name:'Easier reset',notes:['Reset your airline from the Airline menu, under Settings and reset. It asks you to press twice.','The dashboard links there too.']},
   {v:'0.2.0',day:'27 December 2026',name:'A new start as Skyledger',notes:['Slotbound is now Skyledger, with a new dark look and grouped menus.','A dashboard with your image, ratings, upcoming events and a live map.','A running clock. Pause it, play it, speed it up, or finish the day with one button.','Every flight is planned by weekday, by aircraft or by route.','New pages for your company, stations, countries, flight schedule and operations.','Passengers can change between your flights, and rivals react when you do well.','Most countries are open from the start. A few want a permit that you earn.']},
   {v:'0.1.0',day:'December 2026',name:'Slotbound',notes:['The first version: daily round trips, airport slots and night curfews.']}];
 const VERSION = RELEASES[0].v;
 const LATER = new Set(['cabins','cabin','service','profile','maintenance']);
 const isLive = page => !LATER.has(page);
-const PLANNED = ['Your own cabins and service profiles','Maintenance contractors','Staff: hiring, pay and mood'];
+const PLANNED = ['Many more real airports','Your own cabins and service profiles','Maintenance contractors','Staff: hiring, pay and mood'];
 function updatesPage(){return`<h1>Updates</h1><div class="split"><div>${RELEASES.map(r=>`<section class="card"><h2>${r.v}: ${r.name}</h2><small>${r.day}</small><ul>${r.notes.map(n=>`<li>${n}</li>`).join('')}</ul></section>`).join('')}</div><aside><section class="card"><h2>Planned next</h2><ul>${PLANNED.map(n=>`<li>${n}</li>`).join('')}</ul></section></aside></div>`}
 
 // The dashboard, the company page, stations, and scheduling by route.

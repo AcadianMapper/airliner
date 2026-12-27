@@ -28,9 +28,11 @@ Then open http://localhost:8000. You need an internet connection, because the pa
 ## Files
 
 - `index.html`, `style.css`: the page and its look.
-- `airports.js`: airport data.
-- `rules.js`: the game rules.
+- `airports.js`: airport data, including runway lengths.
+- `rules.js`: the aircraft types and game rules.
 - `map.js`, `planner.js`, `pages.js`, `company.js`: the map, flight planning and other screens.
 - `app.js`: saving, the clock and startup.
 - `land.json`: map outlines.
 - `fonts/`: the Barlow font, under the SIL Open Font License in `fonts/LICENSE.txt`.
+
+Rival airlines are invented. Aircraft names belong to their makers, who have no part in this game.

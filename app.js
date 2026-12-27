@@ -47,10 +47,10 @@ const cleanName=(n,d)=>(n||'').trim().slice(0,30)||d,cleanCode=c=>{c=(c||'').toU
 function findTime(pair){const m=nextFree({...D,dep:D.dep},planFor,pair);if(m<0)return toast(pair?'No departure leaves room for the return as well. Try fewer days, another airport or another aircraft.':'No time of day passes every check on the chosen days.');D.dep=m;D.days.forEach(x=>x.off=0);UI.hr={};render()}
 
 const ACT={
-  found(){const code=cleanCode(val('s-code'));if(!code)return toast('The code needs 2 or 3 letters or digits, and not only digits.');S=newAirline(val('s-base'),cleanName(val('s-name'),'My airline'),code);S.fleet.push(newPlane(0));S.seen=VERSION;mapState=null;D=K=V=null;UI.stops=null;UI.clock=1440;UI.region=UI.country='';location.hash='overview';commit()},
+  found(){const code=cleanCode(val('s-code'));if(!code)return toast('The code needs 2 or 3 letters or digits, and not only digits.');S=newAirline(val('s-base'),cleanName(val('s-name'),'My airline'),code);S.real=true;S.fleet.push(newPlane(0));S.seen=VERSION;mapState=null;D=K=V=null;UI.stops=null;UI.clock=1440;UI.region=UI.country='';location.hash='overview';commit()},
   rename(){const code=cleanCode(val('set-code'));if(!code)return toast('The code needs 2 or 3 letters or digits, and not only digits.');S.name=cleanName(val('set-name'),S.name);S.code=code;commit('Saved.')},
   reset(v,el){if(!confirmPress(el,'reset'))return;S=null;D=null;mapState=null;try{localStorage.removeItem(KEY);localStorage.removeItem(OLD_KEY)}catch(e){}render()},
-  region(v){UI.region=v;render()},seen(){S.seen=VERSION;save();render()},speed(v){setSpeed(+v)},notes(){},
+  region(v){UI.region=v;render()},maker(v){UI.maker=v;render()},seen(){S.seen=VERSION;save();render()},speed(v){setSpeed(+v)},notes(){},
   fly(){flyDay();const L=S.last;commit(`${DAYS[(L.day-1)%7]}: ${num(L.pax)} passengers, ${money(L.profit)} profit${L.cancelled.length?`, ${L.cancelled.length} cancelled`:''}.`)},
   week(){let n=[],pax=0,profit=0;for(let i=0;i<7;i++){flyDay();n=n.concat(S.news);pax+=S.last.pax;profit+=S.last.profit}S.news=[...new Set(n)].slice(-6);commit(`Seven days: ${num(pax)} passengers, ${money(profit)} profit.`)},
   slothour(v){UI.slotHour=UI.slotHour===+v?null:+v;render()},hour(v){const[a,h]=v.split(',');UI.hr[a]=+h;render()},
@@ -65,7 +65,7 @@ const ACT={
   editno(v){const[n,id]=v.split(',').map(Number);editDraft(n,id);location.hash='plan-'+id},
   addstop(){UI.stops.push(S.base);render()},delstop(v){UI.stops.splice(+v,1);render()},revstops(){UI.stops.reverse();render()},
   // planner
-  new(){fresh();render()},edit(v){editDraft(+v,planFor);UI.hr={};if(onSched())location.hash=`schedule-${D.from}-${D.to}`;render()},reverse(){[D.from,D.to]=[D.to||S.base,D.from];render()},
+  new(){fresh();render()},edit(v){if(D&&D.no===+v)return;editDraft(+v,planFor);UI.hr={};if(onSched())location.hash=`schedule-${D.from}-${D.to}`;render()},reverse(){[D.from,D.to]=[D.to||S.base,D.from];render()},
   find(){findTime(false)},findpair(){findTime(true)},
   days(v){D.days.forEach(x=>{x.ac=v==='all'?planFor:v==='none'?0:x.ac===planFor?0:planFor});render()},
   adj(v){const[i,by]=v.split(',');D.days.forEach((x,d)=>{if(i!=='all'&&+i!==d)return;if(+by===0){x.adj=0;return}const t=plane(planFor).t,k=km(D.from,D.to),b=block(t,k),[lo,hi]=blockLimits(t,k);x.adj=Math.max(lo-b,Math.min(hi-b,x.adj+ +by))});render()},
@@ -84,7 +84,7 @@ const ACT={
   bulk(v,el){const cab=val('b-cab'),to=val('b-to'),pl=val('b-plan'),notes=[];if(pl==='clear'&&!confirmPress(el,'bulk'))return;
     for(const id of UI.fleetSel){const p=plane(id);if(cab!=='')refit(p,+cab);if(to){const e=ferry(p,to);if(e)notes.push(`${p.reg}: ${e}`)}if(pl==='on')p.paused=false;if(pl==='off')p.paused=true;if(pl==='clear')planOp(id,'clear')}
     D=null;commit(notes[0]||'Done.')},
-  order(v){const t=+v,n=Math.min(+val('qty'),TIERS[tier()].fleet-S.fleet.length);for(let i=0;i<n;i++)S.fleet.push(newPlane(t,+val('ocab'),deliveryDay(t)));commit(`Ordered ${n} ${TYPES[t][0]}. You can plan ${n>1?'their weeks':'its week'} now, from the Fleet page.`)},
+  order(v){const t=+v,n=Math.min(+val('qty'),TIERS[tier()].fleet-S.fleet.length);for(let i=0;i<n;i++)S.fleet.push(orderPlane(t,+val('ocab'),deliveryDay(t)));commit(`Ordered ${n} ${TYPES[t][0]}. You can plan ${n>1?'their weeks':'its week'} now, from the Fleet page.`)},
   buyused(id){const o=usedOffers().find(o=>o.id===id);if(!o||S.fleet.length>=TIERS[tier()].fleet)return;const p=newPlane(o.t,0);p.cond=o.cond;p.born=S.day-Math.round(365*(3+(90-o.cond)*.35));p.loc=o.loc;S.fleet.push(p);S.used=[...S.used,id].slice(-30);save();location.hash='plan-'+p.id;toast(`${p.reg} is yours. Book a transfer flight from ${C[o.loc][0]}.`)},
   // operations and maintenance
   opsday(v){UI.ops=v;UI.clock=1440;render()},opsflight(v){ACT.editno(v)},
@@ -124,6 +124,6 @@ addEventListener('hashchange',()=>{if(location.hash.startsWith('#plan-')&&+locat
 addEventListener('resize',()=>world&&world.resize());
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>world&&world.draw());
 new MutationObserver(()=>world&&world.draw()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
-try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&C[s.base])S=Object.assign(newAirline(s.base,s.name,s.code),s);else{const o=JSON.parse(localStorage.getItem(OLD_KEY));if(o&&C[o.base]){migrate(o);save()}}}catch(e){S=null}
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&C[s.base]){S=Object.assign(newAirline(s.base,s.name,s.code),{real:false},s);useRealAircraft()}else{const o=JSON.parse(localStorage.getItem(OLD_KEY));if(o&&C[o.base]){migrate(o);save()}}}catch(e){S=null}
 render();
 fetch('land.json').then(r=>r.json()).then(t=>{LAND=topojson.feature(t,t.objects.land);if($('map'))render()}).catch(()=>toast('The map could not load. The rest of the game still works.'));
