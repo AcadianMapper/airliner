@@ -1,10 +1,22 @@
 # Changelog
 
-Every Slotbound update, newest first. Dates are in UTC.
+Every Skyledger update, newest first. Dates are in UTC.
+
+## 0.2.0 (2026-12-27)
+
+Slotbound is now called Skyledger.
+
+- New dark look with grouped menus, and patch notes inside the game.
+- Dashboard with ratings, image, upcoming events and a live map.
+- Running clock with pause and fast-forward.
+- Weekly flight planning by aircraft or by route, with connecting passengers.
+- New company, station, country and operations pages.
+- Most countries are open from the start.
+- Airlines saved in 0.1.0 on the same web address load automatically.
 
 ## 0.1.0 (2026-12-27)
 
-First version in this repository.
+First version in this repository, released as Slotbound.
 
 - Choose a home base from 247 airports around the world.
 - Add aircraft and plan daily round trips on a timetable.

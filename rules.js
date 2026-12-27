@@ -1,0 +1,346 @@
+// Game rules. No page code in here, so it can be tested on its own.
+// All times are minutes in home time (the time at your base). A week is 10,080 minutes, starting Monday 00:00.
+const DAY = 1440, WEEK = 10080;
+const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const TYPES = [
+  // name, seats, range km, speed km/h, turnaround min, maintenance need, tier, noise 1-4, cargo t, class, maker, delivery days, smallest airport size, list price in millions
+  ['Puffin 50',50,1600,520,25,4,0,1,1,0,'Norrland Aircraft',1,0,17],
+  ['Kestrel 100',100,3200,780,40,4,1,2,3,1,'Kestrel Aero',2,1,34],
+  ['Heron 180',180,6000,820,50,5,2,2,6,2,'Heron Works',3,1,78],
+  ['Heron 220LR',220,7800,830,60,5,2,2,7,2,'Heron Works',3,1,96],
+  ['Albatross 300',300,13000,880,90,6,3,3,20,3,'Albatross Industries',4,3,212],
+  ['Condor 420',420,17500,900,105,6,4,4,28,3,'Albatross Industries',6,5,305],
+  ['Wren 19',19,1000,430,20,3,0,1,.4,0,'Norrland Aircraft',1,0,6],
+  ['Puffin 72',72,1500,540,30,4,1,1,2,0,'Norrland Aircraft',1,0,23],
+  ['Kestrel 76',76,3000,790,35,4,1,2,2,1,'Kestrel Aero',2,1,28],
+  ['Kestrel 125',125,4400,810,45,4,2,2,4,1,'Kestrel Aero',2,1,45],
+  ['Heron 150',150,5400,820,45,5,2,2,5,2,'Heron Works',3,1,66],
+  ['Albatross 250',250,14500,885,85,6,3,3,17,3,'Albatross Industries',4,3,188],
+  ['Tern 240ER',240,11000,850,75,6,3,2,16,3,'Tern & Gale',5,3,170],
+  ['Tern 260 Ultra',260,19500,890,95,7,4,3,18,3,'Tern & Gale',6,4,268]];
+const CLASSES = ['Propeller','Regional jet','Narrow-body','Wide-body'];
+const TIERS = [{n:'Local operator',at:0,km:1600,fleet:3},{n:'Regional airline',at:150,km:3500,fleet:8},{n:'National airline',at:700,km:7500,fleet:20},{n:'Intercontinental',at:2500,km:13500,fleet:50},{n:'Global carrier',at:7000,km:1e9,fleet:999}];
+const CURFEW = new Set('LHR ZRH FRA MUC SYD ADL DCA SAN HND ORY LGA BNE BER HAM YUL'.split(' '));
+const QUIET = new Set([...CURFEW, ...'CDG AMS BRU ARN CPH VIE NRT KIX TPE HKG BOS JFK LAX SFO SEA YYZ YVR MEL AKL MAD BCN'.split(' ')]);
+const SELL = [.6,.2,.12,.08]; // share of a flight's demand that books on the day, 1, 2 and 3 days before
+const CARGO_RATE = 2, BUSINESS_RATE = 2.6; // times the economy fare, per tonne and per seat
+const DEMAND_DAY = [1.05,.95,.95,1,1.1,.9,1.05], BUSINESS_DAY = [1.25,1.15,1.15,1.15,1.1,.4,.8];
+let S = null; // the saved game
+
+const hash = s => {let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>15;h=Math.imul(h,2246822519);return((h^h>>>13)>>>0)/4294967296};
+const mod = (m, n=DAY) => ((m%n)+n)%n;
+const hm = m => {m=mod(Math.round(m));return String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const kmMemo = {}, km = (a,b) => kmMemo[a+b]??(kmMemo[a+b]=distance(a,b));
+const distance = (a,b) => {const r=Math.PI/180,[,x1,y1]=C[a],[,x2,y2]=C[b],s=Math.sin((y2-y1)*r/2)**2+Math.cos(y1*r)*Math.cos(y2*r)*Math.sin((x2-x1)*r/2)**2;return Math.round(12742*Math.asin(Math.sqrt(Math.min(1,s))))};
+const zone = a => Math.round(C[a][1]/15); // approximate time zone from longitude
+const toLocal = (a,m) => mod(m+(zone(a)-zone(S.base))*60, WEEK);
+const tier = () => TIERS.reduce((t,x,i)=>S.rep>=x.at?i:t,0);
+const plane = id => S.fleet.find(p=>p.id===id);
+const flightNo = no => S.code+' '+no;
+const today = () => (S.day-1)%7;
+
+// ---------- flight times ----------
+const block = (t,d) => Math.round((d/TYPES[t][3]*60+25)/5)*5; // gate to gate at the best cruise speed
+const cruise = (d,mins) => Math.round(d/((mins-25)/60));
+function blockLimits(t,d){const b=block(t,d);return[Math.min(b,Math.ceil((d/(TYPES[t][3]*1.06)*60+25)/5)*5),Math.max(b,Math.floor((d/(TYPES[t][3]*.72)*60+25)/5)*5)]}
+// A flight is {no,from,to,dep,px,svc,days:[7 x {ac,off,adj}]}: ac is the aircraft id or 0, off moves that day's departure, adj that day's arrival.
+function leg(f,d,t){const x=f.days[d],dep=d*DAY+f.dep+x.off,b=block(t,km(f.from,f.to))+x.adj,arr=dep+b;return{f,no:f.no,d,from:f.from,to:f.to,dep,arr,ready:arr+TYPES[t][4]+restock(f.svc),b}}
+function legsOf(id,draft){const t=plane(id).t,out=[];
+  for(const f of flightsWith(draft))f.days.forEach((x,d)=>{if(x.ac===id)out.push(leg(f,d,t))});
+  return out.sort((a,b)=>a.dep-b.dep)}
+const flightsWith = draft => draft?[...S.flights.filter(f=>f.no!==draft.no),draft]:S.flights;
+
+const sizeOf = a => Math.min(10,Math.round(3.2*Math.log2(1+C[a][3]))); // 0 to 10
+
+// ---------- slots ----------
+// Every airport hands out slots in 5-minute steps. Most are held by other airlines, so an hour can look open while single steps are full.
+const STEPS = 288; // steps in a day
+const units = a => {const p=C[a][3];return p>=15?14:p>=6?10:p>=2?8:6};
+const closed = (a,h) => CURFEW.has(a)&&(h>=23||h<6);
+const slotMemo = {};
+// Slots that other airlines leave free, for every step of the week. Rivals that expand at an airport take some of them.
+function leftOver(a){const press=S.press[a]||0,key=a+press;if(slotMemo[key])return slotMemo[key];
+  const p=C[a][3],U=units(a),out=new Int8Array(7*STEPS);
+  for(let i=0;i<STEPS;i++){const h=i/12|0,peak=(h>=6&&h<=9)||(h>=16&&h<=19),q=Math.min(.93,.15+p/22+(peak?.28:0))*(h<5||h===23?.45:h===5||h===22?.8:1),n=U*(1-q)**1.15*2*hash(a+i)-(hash(a+'p'+i)<press*.03?1:0);
+    for(let d=0;d<7;d++)out[d*STEPS+i]=Math.max(0,Math.min(U,Math.floor(n+(hash(a+d+'.'+i)-.5)*.8)))}
+  return slotMemo[key]=out}
+const slotOf = (a,m) => {const l=toLocal(a,m),i=l/5|0;return{i,day:i/STEPS|0,step:i%STEPS,hour:(i%STEPS)/12|0}};
+const useKey = (a,m) => a+slotOf(a,m).i;
+function slotUse(skipNo){const use={};
+  for(const f of S.flights)if(f.no!==skipNo)f.days.forEach((x,d)=>{const p=x.ac&&plane(x.ac);if(!p)return;const l=leg(f,d,p.t);
+    for(const[a,m]of[[f.from,l.dep],[f.to,l.arr]]){const k=useKey(a,m);use[k]=(use[k]||0)+1}});
+  return use}
+const freeSlots = (a,i,use) => leftOver(a)[i]-(use[a+i]||0);
+const stepLoad = (a,i,use) => Math.min(1,1-freeSlots(a,i,use)/units(a));
+function hourLoad(a,day,h,use){let s=0,open=0;for(let k=0;k<12;k++){const i=day*STEPS+h*12+k;s+=stepLoad(a,i,use);if(freeSlots(a,i,use)>0)open++}return{load:s/12,open}}
+// Share of all open hours' steps where you could still get a slot.
+function openShare(a,use={}){let n=0,all=0;for(let i=0;i<7*STEPS;i++)if(!closed(a,(i%STEPS)/12|0)){all++;if(freeSlots(a,i,use)>0)n++}return n/all}
+function nearestSlot(a,i,use){for(let k=1;k<=36;k++)for(const j of[i+k,i-k]){const q=mod(j,7*STEPS);if(!closed(a,(q%STEPS)/12|0)&&freeSlots(a,q,use)>0)return hm(q%STEPS*5)}return''}
+// Slots you were given stay yours for as long as the flight keeps its times.
+function stamp(f){const ctx={};f.days.forEach((x,d)=>{if(!x.ac){delete x.k;return}const r=check(f,d,x.ac,ctx[x.ac]=ctx[x.ac]||context(x.ac,f)),l=leg(f,d,plane(x.ac).t);if(!r.slotD&&!r.slotA)x.k=[l.dep,l.arr]})}
+
+// ---------- checks ----------
+const CHECKS = [['time','Time window'],['perf','Aircraft performance'],['route','Route restrictions'],['slotD','Departure slot'],['nightD','Night departure'],['noiseD','Noise limit, departure'],['slotA','Arrival slot'],['nightA','Night arrival'],['noiseA','Noise limit, arrival']];
+// Market access is relaxed. Most countries are open; a few ask for a permit that you earn with reputation, and a station you already have keeps its rights.
+const permitFor = country => {const h=hash(country+' permit');return h<.2?100+Math.round(h*70)*50:0};
+const hasAccess = country => country===COUNTRY[S.base]||S.rep>=permitFor(country)||S.stations.some(a=>COUNTRY[a]===country);
+const FOREIGN_DOMESTIC = 2; // tier index from which you may fly inside another country
+function routeRule(from,to){const T=TIERS[tier()],home=COUNTRY[S.base];
+  for(const a of[from,to])if(km(S.base,a)>T.km)return`${C[a][0]} is ${km(S.base,a)} km from your base and your reach is ${T.km} km. It grows with your next tier.`;
+  for(const a of[from,to])if(!hasAccess(COUNTRY[a]))return`${COUNTRY[a]} asks for a permit. You get it at ${permitFor(COUNTRY[a])} reputation and have ${Math.round(S.rep)}.`;
+  if(COUNTRY[from]===COUNTRY[to]&&COUNTRY[from]!==home&&tier()<FOREIGN_DOMESTIC)return`Flights inside ${COUNTRY[from]} open at tier ${FOREIGN_DOMESTIC+1}, ${TIERS[FOREIGN_DOMESTIC].n}.`;
+  return''}
+// Returns {time:'',perf:'',...}: an empty string means that check passed.
+function check(f,d,id,ctx){const p=plane(id),T=TYPES[p.t],l=leg(f,d,p.t),dist=km(f.from,f.to),r={},[lo,hi]=blockLimits(p.t,dist);
+  const others=ctx.legs,dayMin=f.dep+f.days[d].off;
+  r.time=dayMin<0||dayMin>=DAY?'This offset moves the departure to another day.':'';
+  if(!r.time)for(const o of others){if(o.no===f.no&&o.d===d)continue;
+    for(const k of[-WEEK,0,WEEK])if(l.dep<o.ready+k&&o.dep+k<l.ready){r.time=`The aircraft is busy with ${flightNo(o.no)} from ${hm(o.dep)} until ${hm(o.ready)}.`;break}
+    if(r.time)break}
+  r.perf=dist>T[2]?`${dist} km is too far. This aircraft flies ${T[2]} km.`:l.b<lo||l.b>hi?`That needs ${cruise(dist,l.b)} km/h, which this aircraft can't cruise at.`:!f.old&&Math.min(sizeOf(f.from),sizeOf(f.to))<T[12]?`This aircraft needs airports of size ${T[12]} or more.`:'';
+  r.route=routeRule(f.from,f.to);
+  for(const[side,a,m,word]of[['D',f.from,l.dep,'leaves'],['A',f.to,l.arr,'arrives']]){const s=slotOf(a,m),at=hm(toLocal(a,m)),h=s.hour;
+    const held=f.days[d].k&&f.days[d].k[side==='D'?0:1]===m,full=!held&&freeSlots(a,s.i,ctx.use)<1,near=full&&nearestSlot(a,s.i,ctx.use);
+    r['slot'+side]=full?`${a} has no free slot at ${at} local.${near?` The nearest is ${near}.`:''}`:'';
+    r['night'+side]=CURFEW.has(a)&&(h>=23||h<6)?`${a} is closed 23:00–06:00 and this ${word} at ${at} local.`:'';
+    r['noise'+side]=!f.old&&T[7]>=3&&QUIET.has(a)&&(h>=21||h<7)?`${a} bans loud aircraft 21:00–07:00 and this ${word} at ${at} local.`:''}
+  return r}
+const context = (id,f) => ({use:slotUse(f.no),legs:legsOf(id,f)});
+const failure = r => CHECKS.map(([k])=>r[k]).find(Boolean)||'';
+// First problem with any day of a flight, for whichever aircraft flies it.
+function flightProblem(f){const ctx={};
+  for(let d=0;d<7;d++){const id=f.days[d].ac;if(!id)continue;const e=failure(check(f,d,id,ctx[id]=ctx[id]||context(id,f)));if(e)return`${DAYS[d]}: ${e}`}
+  return''}
+// Places where the aircraft would have to leave from an airport it isn't at.
+function breaks(legs){return legs.map((l,i)=>{const prev=legs[(i+legs.length-1)%legs.length];return prev.to===l.from?null:{at:l,have:prev.to}}).filter(Boolean)}
+// Earliest departure from f.dep onwards that passes on every chosen day, preferring times when the aircraft is already there.
+// With pair set, only times that also leave room for a return flight within three hours of landing count.
+function nextFree(f,id,pair){const ctx=context(id,f),others=ctx.legs.filter(l=>l.no!==f.no),days=[0,1,2,3,4,5,6].filter(d=>f.days[d].ac===id),t=plane(id).t;if(!days.length)return-1;
+  let any=-1;const start=Math.ceil(f.dep/5)*5;
+  const passes=(g,extra)=>{if(g.dep>=DAY)return false;const days=[0,1,2,3,4,5,6].filter(d=>g.days[d].ac===id);const use={...ctx.use};for(const l of extra)for(const[a,m]of[[l.from,l.dep],[l.to,l.arr]]){const key=useKey(a,m);use[key]=(use[key]||0)+1}
+    const c={use,legs:[...others,...extra,...days.map(d=>leg(g,d,t))]};return days.every(d=>!failure(check(g,d,id,c)))};
+  for(let k=0;k<288;k++){const g={...f,dep:mod(start+k*5)};if(!passes(g,[]))continue;
+    if(pair){const out=days.map(d=>leg(g,d,t)),turn=mod(out[0].ready-days[0]*DAY),shift=out[0].ready-days[0]*DAY>=DAY?1:0;let ok=false;
+      for(let j=0;j<37&&!ok;j++)ok=passes({...f,no:-1,from:f.to,to:f.from,dep:turn+j*5,days:f.days.map((x,d)=>({ac:f.days[(d+7-shift)%7].ac===id?id:0,off:0,adj:0}))},out);
+      if(!ok)continue}
+    if(any<0)any=g.dep;
+    if(!others.length||days.every(d=>{const m=d*DAY+g.dep;let prev=others[others.length-1];for(const o of others)if(o.dep<m)prev=o;return prev.to===g.from}))return g.dep}
+  return any}
+
+// ---------- maintenance ----------
+function upkeep(id,draft){const L=legsOf(id,draft);if(!L.length)return null;const T=TYPES[plane(id).t];let fly=0,idle=0;
+  L.forEach((l,i)=>{fly+=l.b;const next=i+1<L.length?L[i+1].dep:L[0].dep+WEEK,gap=next-l.ready;if(gap>=60)idle+=gap});
+  return{ratio:idle*(.7+contractor()[3]*.1)/(fly*T[5]/16),fly,idle}}
+
+// ---------- cabins ----------
+// A cabin is {y:{seat,n,extra},c:{seat,n,extra}}: seat model, number of seats, extra legroom in inches. Deck length is the limit.
+const SEATS = {y:[['Slimline',28,3],['Classic',30,5],['Easy Chair',33,7]], // name, pitch in inches, comfort
+  c:[['Lounge',36,5,2/3],['Lounge Long',44,7,2/3],['Nightbed',62,10,1/2]]}; // business seats also have a width factor
+const abreast = t => {const n=TYPES[t][1];return n<25?3:n<80?4:n<130?5:TYPES[t][9]<3?6:n<280?8:10};
+const across = (t,c,seat) => c==='y'?abreast(t):Math.max(2,Math.round(abreast(t)*SEATS.c[seat][3]));
+const deck = t => TYPES[t][1]/abreast(t)*30;
+const classLength = (t,c,x) => x.n/across(t,c,x.seat)*(SEATS[c][x.seat][1]+x.extra);
+const certified = t => Math.floor(TYPES[t][1]*1.1);
+const attendants = cab => Math.max(1,Math.ceil((cab.y.n+cab.c.n)/50))+(cab.c.n>12?1:0); // the legal minimum
+const cabinLength = cab => classLength(cab.t,'y',cab.y)+classLength(cab.t,'c',cab.c)+(cab.crew||0)/abreast(cab.t)*30; // each extra attendant takes a seat
+const fits = (t,c,seat,extra,free) => Math.max(0,Math.floor(free/(SEATS[c][seat][1]+extra)*across(t,c,seat)+1e-6));
+function preset(t,i){const c={seat:0,extra:0,n:Math.floor(fits(t,'c',0,0,deck(t)*[0,.14,.34][i])/across(t,'c',0)+.5)*across(t,'c',0)},y={seat:1,extra:0,n:0};
+  y.n=fits(t,'y',1,0,deck(t)-classLength(t,'c',c));return{id:i,t,name:['All economy','Standard','Business heavy'][i],y,c}}
+const cabinsFor = t => [0,1,2].map(i=>preset(t,i)).concat(S?S.cabins.filter(c=>c.t===t):[]);
+const cabinOf = p => cabinsFor(p.t).find(c=>c.id===p.cab)||preset(p.t,1);
+const seats = p => {const c=cabinOf(p);return{y:c.y.n,c:c.c.n,k:TYPES[p.t][8]}};
+function cabinProblem(cab){const L=cabinLength(cab);if(cab.y.n+cab.c.n<1)return'Add at least one seat.';if(L>deck(cab.t)+.01)return`The seats need ${Math.ceil(L)} inches and the deck has ${Math.floor(deck(cab.t))}.`;if(cab.y.n+cab.c.n>certified(cab.t))return`This aircraft is certified for ${certified(cab.t)} passengers.`;return''}
+const clampTo = (n,a,b) => Math.max(a,Math.min(b,n));
+// Comfort score against what passengers expect on a flight this long: 1 is neutral.
+const comfort = (cab,c) => SEATS[c][cab[c].seat][2]+cab[c].extra*.4;
+const comfortWanted = (c,d) => c==='y'?4.6+Math.min(2.4,d/5000):4.5+Math.min(5,d/2400);
+const cabinAppeal = (cab,c,d) => clampTo(1+.07*(comfort(cab,c)-comfortWanted(c,d)),.6,1.35);
+
+// ---------- service ----------
+// Item: name, points, cost per passenger, restocking effort, shortest flight in km, classes that offer it.
+const MENU = {
+  drink:['Drinks',[['Water',0,0,0,0,'yc'],['Juice and soda',1,.6,1,0,'yc'],['Coffee cart',1.6,1.4,2,0,'yc'],['Beer and wine',2.2,4,3,0,'yc'],['Bar trolley with cocktails',3,11,5,0,'c']]],
+  snack:['Snacks',[['Nothing',0,0,0,0,'yc'],['Pretzels',.6,.4,0,0,'yc'],['Baker’s pastry',1.2,1.6,1,0,'yc'],['Cheese and fruit box',2,4.5,2,0,'yc'],['Tasting plate',2.6,8,4,0,'c']]],
+  meal:['Main meal',[['No meal',0,0,0,0,'yc'],['Filled roll',1.4,3.2,2,400,'yc'],['Salad bowl',2,5.5,3,700,'yc'],['Hot tray',3,8,5,1000,'yc'],['Two-course hot meal',3.8,14,7,1500,'yc'],['Chef’s menu',5,24,10,2500,'c']]],
+  audio:['Entertainment',[['None',0,0,0,0,'yc'],['Earbuds and music',.6,.8,0,0,'yc'],['Headset and films',1.6,2.2,2,1200,'yc'],['Noise-cancelling headset',2.4,4.5,3,1200,'c']]],
+  ware:['Tableware',[['Paper',0,.2,0,0,'yc'],['Reusable tray',.4,1.1,2,0,'yc'],['China and linen',1.2,4,5,0,'c']]],
+  comfort:['Extras',[['None',0,0,0,0,'yc'],['Magazine',.3,.9,0,0,'yc'],['Pillow and blanket',.9,2,3,2000,'yc'],['Overnight kit',1.8,7,4,4000,'yc']]]};
+const PARTS = Object.keys(MENU);
+const PROFILE_DEFAULTS = [{id:0,name:'Light',y:[1,0,0,0,0,0],c:[2,1,0,0,0,0]},{id:1,name:'Standard',y:[1,1,0,1,0,0],c:[3,2,1,1,1,0]},{id:2,name:'Full service',y:[3,1,3,2,1,2],c:[4,3,4,3,2,3]}];
+const profile = id => S.profiles.find(p=>p.id===id)||S.profiles[1]||S.profiles[0];
+const served = (pr,c,d) => PARTS.map((k,i)=>MENU[k][1][pr[c][i]]).filter(x=>d>=x[4]);
+const servicePoints = (pr,c,d) => served(pr,c,d).reduce((s,x)=>s+x[1],0);
+const serviceCost = (pr,c,d=1e5) => served(pr,c,d).reduce((s,x)=>s+x[2],0);
+const serviceWanted = (c,d) => c==='y'?Math.min(7.5,1+d/1100):Math.min(12,3.6+d/900);
+const serviceAppeal = (pr,c,d) => clampTo(1+.06*(servicePoints(pr,c,d)-serviceWanted(c,d)),.7,1.3);
+// Better service takes longer to load. The first 14 points of effort fit in the normal turnaround.
+const restockOf = pr => {const e=['y','c'].reduce((s,c)=>s+served(pr,c,1e5).reduce((q,x)=>q+x[3],0),0);return e<6?-5:Math.max(0,Math.round((e-14)*.8/5)*5)};
+const restock = id => restockOf(profile(id));
+
+// ---------- maintenance contractors ----------
+const GRADES = ['very poor','poor','fair','good','excellent'];
+const CONTRACTORS = [['Harbour & Finch Engineering',3,3,3],['Boltwright',5,2,2],['Precision Nine',1,5,3],['Quickhangar',3,1,5],['Old Mill Aeroworks',4,4,1],['Lindqvist Technics',2,4,3],['Red Spanner Co.',4,2,3],['Nightshift Line Care',2,2,5]]; // name, price, quality, efficiency: 5 is best
+const contractor = () => CONTRACTORS[S.contractor];
+
+// ---------- product ratings and image ----------
+// Every score runs from -5 to 5. Image is your name with passengers: it follows these factors slowly, week by week.
+const score = x => clampTo(Math.round(x),-5,5);
+const ageOf = p => Math.max(0,(S.day-(p.born??p.due))/365);
+function imageFactors(p,c,d){const T=TYPES[p.t],cab=cabinOf(p),have=attendants(cab)+(cab.crew||0),people=cab.y.n+cab.c.n;
+  return{space:c==='k'?null:score((comfort(cab,c)-comfortWanted(c,d))*1.7),type:score([d<900?0:-2,0,1,3][T[9]]+(T[3]>=880?1:0)),age:score(5-ageOf(p)*.7),cond:score((p.cond-72)/5.5),
+    crew:c==='k'?null:score((have/(people/(c==='y'?42:32)+.35)-1)*7),mood:score((S.mood-50)/9)}}
+const IMAGE_FACTORS = {space:'Seat space',type:'Aircraft type',age:'Aircraft age',cond:'Aircraft condition',crew:'Cabin crew',mood:'Staff mood'};
+const mean = o => {const v=Object.values(o).filter(x=>x!==null);return v.reduce((s,x)=>s+x,0)/v.length};
+function productFactors(f,p,c){const d=km(f.from,f.to),fare=fareOf(pairKey(f.from,f.to)),R=rival(f.from,f.to),paid=fare[c]/100*(c==='k'?1:f.px),k=c==='k';
+  const o={price:score((1-paid/(R.n?R.price:1))*14),service:k?null:score((serviceAppeal(profile(f.svc),c,d)-1)*17),seats:k?null:score((cabinAppeal(cabinOf(p),c,d)-1)*15),airports:score((Math.min(sizeOf(f.from),sizeOf(f.to))-5)*.7),image:score((S.img[c]-50)/7)};
+  const {price,...rest}=o;return{...o,overall:score(mean(rest)),value:score(mean(rest)+price*.6)}}
+const PRODUCT_FACTORS = {price:'Price',service:'Onboard service',seats:'Seats',airports:'Airports',image:'Image',overall:'Product overall',value:'Value for money'};
+const imageEffect = c => .7+S.img[c]*.006; // 1 when the image is 50
+function moveImage(flown,missed,hours){const planes=Math.max(1,new Set(flown.map(f=>f.id)).size);
+  S.mood=clampTo(S.mood+(clampTo(72-missed*6-Math.max(0,hours/planes-13)*9,5,90)-S.mood)*.12,0,100);if(!flown.length)return;
+  for(const c of['y','c','k']){let t=0,n=0;for(const f of flown){const p=plane(f.id);if(c==='c'&&!f.sc)continue;t+=mean(imageFactors(p,c,km(f.from,f.to)));n++}if(n)S.img[c]+=(clampTo(50+t/n*10-missed*2,0,100)-S.img[c])*.07}}
+
+// ---------- connections ----------
+const minConnect = a => Math.round((28+sizeOf(a)*3)/5)*5; // minutes a passenger needs to change flights
+const MAX_CONNECT = 360;
+// Your own flights that passengers could change to or from. side is 'in' or 'out'.
+function connections(f,side){const out={};f.days.forEach((x,d)=>{const p=x.ac&&plane(x.ac);if(!p)return;const l=leg(f,d,p.t);
+  for(const g of S.flights){if(g.no===f.no||(side==='in'?g.to!==f.from||g.from===f.to:g.from!==f.to||g.to===f.from))continue;
+    g.days.forEach((y,e)=>{const q=y.ac&&plane(y.ac);if(!q)return;const m=leg(g,e,q.t),gap=mod(side==='in'?l.dep-m.arr:m.dep-l.arr,WEEK);if(gap>720)return;const r=out[g.no]=out[g.no]||{g,gap,dep:m.dep,arr:m.arr,days:new Set};r.days.add(e);if(gap<r.gap)Object.assign(r,{gap,dep:m.dep,arr:m.arr})})}});
+  return Object.values(out).sort((a,b)=>a.gap-b.gap)}
+function sellConnections(ahead){const day=S.day+ahead,first=planned(day),abs=(x,n)=>x.l.dep-x.l.d*DAY+n*DAY,later={};
+  for(const n of[0,1])for(const x of n?planned(day+1):first)(later[x.f.from]=later[x.f.from]||[]).push({x,dep:abs(x,n),day:day+n});
+  for(const v of Object.values(later))v.sort((a,b)=>a.dep-b.dep);
+  const room=(x,dy)=>{const b=S.book[bookKey(x.f.no,dy)]=S.book[bookKey(x.f.no,dy)]||{y:0,c:0,k:0,rev:0,share:0};return[b,x.seat.y-b.y]};
+  for(const x of first){const land=abs(x,0)+x.l.b,seen=new Set,min=minConnect(x.f.to);
+    for(const o of later[x.f.to]||[]){const gap=o.dep-land,to=o.x.f.to;if(gap<min||gap>MAX_CONNECT||to===x.f.from||seen.has(to))continue;seen.add(to);
+      const from=x.f.from,d=km(from,to),d1=km(from,x.f.to),d2=km(x.f.to,to);if(d1+d2>d*1.5+250)continue;
+      const[b1,r1]=room(x,day),[b2,r2]=room(o.x,o.day),pr=(fareOf(pairKey(from,x.f.to)).y*x.f.px+fareOf(pairKey(x.f.to,to)).y*o.x.f.px)/200;
+      const n=Math.min(r1,r2,Math.floor(demand(from,to)*.16*SELL[ahead]/(1+rival(from,to).n*.6)*(1.2-gap/600)*pr**-2*imageEffect('y')+hash(from+to+x.f.no+day)));if(n<1)continue;
+      const rev=n*market(d)*.95*pr;b1.y+=n;b2.y+=n;b1.t=(b1.t||0)+n;b2.t=(b2.t||0)+n;b1.rev+=rev*d1/(d1+d2);b2.rev+=rev*d2/(d1+d2)}}}
+
+// ---------- stations ----------
+const STATION_LIMIT = [8,20,45,90,999];
+const stationFlights = a => S.flights.reduce((n,f)=>n+(f.from===a?f.days.filter(x=>x.ac).length:0),0);
+function openStation(a){if(a===S.base||S.stations.includes(a))return'';if(km(S.base,a)>TIERS[tier()].km)return`${C[a][0]} is beyond your reach for now.`;if(!hasAccess(COUNTRY[a]))return`${COUNTRY[a]} asks for a permit. You get it at ${permitFor(COUNTRY[a])} reputation.`;
+  if(S.stations.length>=STATION_LIMIT[tier()])return`Your tier allows ${STATION_LIMIT[tier()]} stations. Close one you no longer use, or grow your reputation.`;
+  S.stations.push(a);addNews(a,`${S.name} opened a station at ${C[a][0]}.`);return''}
+
+// ---------- market ----------
+const pairKey = (a,b) => [a,b].sort().join('-');
+function demand(a,b){const d=km(a,b);return Math.round(70*Math.sqrt(C[a][3]*C[b][3])*(d<250?.3:d<800?1.15:d<2500?1:d<6000?.65:.45))}
+const businessDemand = (a,b) => Math.round(demand(a,b)*.12);
+const cargoDemand = (a,b) => Math.round(demand(a,b)*.15)/10;
+function rival(a,b){const k=pairKey(a,b),x=S.rival[k]||{n:0,cut:0},h=hash(k);
+  const n=h<.22?0:Math.max(1,Math.round(demand(a,b)/170*(.3+hash(k+'n')*.9)));return{n:Math.min(14,n+x.n),price:+(0.92+hash(k+'p')*.2-x.cut).toFixed(2)}}
+const market = d => Math.round(45+d*.105);
+const timeQ = h => h>=6&&h<10?1.35:h>=16&&h<20?1.3:h>=10&&h<16?1:h>=20&&h<23?.75:.35;
+
+// Rival airlines are invented. Which of them flies a route, when and for how much follows from the route itself, so it stays the same between visits.
+const AIRLINES = {
+  'North America':['Bluebonnet Air','Northway','Copperline','Great Lakes Express','Pacific Crest'],'Central America':['Aero Quetzal','Tradewind','Costa Azul Air','Volcán'],'South America':['Andina Sur','Rio Branco Air','Pampa Jet','Condoro'],
+  Europe:['Alpenflug','Meridian Air','Nordsjö','Vela Mare','Castellan','Baltic Arrow'],'Near East':['Saffron Air','Gulf Pearl','Silk Road Air','Monsoon Jet'],Africa:['Savanna Air','Baobab','Atlas & Nile','Cape Swift'],
+  'East Asia':['Lantern Air','Jade Crane','Archipelago','Mikan Air','Southern Reef'],Oceania:['Coral Hop','Kōwhai Air','Tasman Link']};
+const codeOf = n => {const w=n.replace(/[^A-Za-z ]/g,'').split(' ').filter(Boolean);return(w[1]?w[0][0]+w[1][0]:n.slice(0,2)).toUpperCase()};
+function rivalFlights(from,to){const k=pairKey(from,to),[a,b]=k.split('-'),R=rival(a,b),d=km(a,b),out=[];
+  const pool=[...new Set([...AIRLINES[REGION[COUNTRY[a]]],...AIRLINES[REGION[COUNTRY[b]]]])];
+  const speed=d<700?540:d<3000?790:870,mins=Math.round((d/speed*60+25)/5)*5;
+  for(let i=0;i<R.n;i++){const name=pool[(hash(k+'who')*pool.length+(i>>1))%pool.length|0],h=hash(from+to+i),dep=300+Math.round((1080*(i+h)/Math.max(1,R.n))/5)*5;
+    out.push({name,no:codeOf(name)+' '+(100+(hash(k+i)*800|0)*1+(from===a?0:1)),from,to,dep,arr:dep+mins+(zone(to)-zone(from))*60,mins,price:Math.round(market(d)*R.price*(.94+hash(k+i+'p')*.12)),left:Math.max(0,Math.round(hash(from+to+i+S.day)*70-22))})}
+  return out.sort((x,y)=>x.dep-y.dep)} // dep and arr are local times at each airport
+// Weekly departures by rival airline at one airport.
+function rivalsAt(a){const n={},to={};for(const b in C)if(b!==a)for(const f of rivalFlights(a,b)){n[f.name]=(n[f.name]||0)+7;(to[f.name]=to[f.name]||new Set).add(b)}
+  return Object.keys(n).map(name=>({name,n:n[name],to:[...to[name]]})).sort((x,y)=>y.n-x.n)}
+
+// ---------- bookings ----------
+const fareOf = key => S.fare[key]=S.fare[key]||{y:100,c:100,k:100};
+const flying = (p,day) => p&&!p.paused&&p.due<=day;
+// Every flight planned for one calendar day.
+function planned(day){const d=(day-1)%7,out=[];for(const f of S.flights){const p=f.days[d].ac&&plane(f.days[d].ac);if(flying(p,day))out.push({f,p,l:leg(f,d,p.t),seat:seats(p)})}return out}
+const bookKey = (no,day) => no+'@'+day;
+// Sells one day's worth of bookings for flights leaving 0 to 3 days from now. Fare changes only affect what is still unsold.
+function sellDay(){for(let ahead=0;ahead<SELL.length;ahead++){const day=S.day+ahead,dow=(day-1)%7,groups={};
+    for(const x of planned(day))(groups[x.f.from+x.f.to]=groups[x.f.from+x.f.to]||[]).push(x);
+    for(const g of Object.values(groups)){const{from,to}=g[0].f,key=pairKey(from,to),fare=fareOf(key),R=rival(from,to),mk=market(km(from,to)),repF=.85+tier()*.08,rest=R.n*R.price**-3+.7;
+      const D=demand(from,to)*DEMAND_DAY[dow],want={y:D,c:businessDemand(from,to)*BUSINESS_DAY[dow],k:cargoDemand(from,to)};let prev=-999;
+      g.sort((a,b)=>a.l.dep-b.l.dep);
+      for(const x of g){const t=toLocal(from,x.l.dep)%DAY,w=timeQ(t/60|0)*(x.l.dep-prev<120?.55:1)*repF*(.75+x.p.cond/400),dist=km(from,to),cab=cabinOf(x.p),pf=profile(x.f.svc),like=c=>serviceAppeal(pf,c,dist)*cabinAppeal(cab,c,dist)*imageEffect(c);prev=x.l.dep;
+        x.pr={y:fare.y/100*x.f.px,c:fare.c/100*x.f.px,k:fare.k/100};x.w={y:w*like('y')*x.pr.y**-3,c:w*like('c')*x.pr.c**-2,k:w*imageEffect('k')*x.pr.k**-2}}
+      for(const x of g){const id=bookKey(x.f.no,day),b=S.book[id]=S.book[id]||{y:0,c:0,k:0,rev:0,share:0};
+        for(const[c,rate,el]of[['y',1,1.1],['c',BUSINESS_RATE,.7],['k',CARGO_RATE,.8]]){const total=g.reduce((s,q)=>s+q.w[c],0)+rest,luck=.92+hash(from+to+x.f.no+S.day+c+ahead)*.16;
+          let n=want[c]*x.pr[c]**-el*x.w[c]/total*luck*SELL[ahead];n=c==='k'?Math.round(n*10)/10:Math.floor(n+hash(x.f.no+c+day+ahead));
+          n=Math.max(0,Math.min(n,x.seat[c]-b[c]));b[c]=Math.round((b[c]+n)*10)/10;b.rev+=n*mk*rate*x.pr[c];if(c==='k')b.cr=(b.cr||0)+n*mk*rate*x.pr[c];
+          if(c==='y')b.share=(total-rest)/total}}}
+    sellConnections(ahead)}}
+
+// ---------- flying ----------
+// The day runs on a clock. runTo sends off every flight that leaves before that minute; endDay adds the day up.
+const nowAbs = () => (S.day-1)*DAY+S.clock;
+const inAir = p => p.busy>nowAbs()&&!p.why;
+function beginDay(){if(S.sold===S.day)return;S.sold=S.day;sellDay();S.now={flights:[],cancelled:[],done:[],list:planned(S.day).map(x=>x.f.no)}}
+function runTo(clock){beginDay();const d=today(),N=S.now,due=[];
+  for(const x of planned(S.day)){const m=x.l.dep-d*DAY;if(m<clock&&N.list.includes(x.f.no)&&!N.done.includes(x.f.no))due.push({...x,m})}
+  due.sort((a,b)=>a.m-b.m);for(const x of due){N.done.push(x.f.no);depart(x,d,N)}
+  S.clock=clock;return due.length}
+function depart({f,p,l,m},d,N){const dep=(S.day-1)*DAY+m,fresh=S.day-(f.since||-9)<=1,stop=(why,quiet)=>N.cancelled.push({no:f.no,from:f.from,to:f.to,m,z:m+l.b,id:p.id,reg:p.reg,why,quiet:!!quiet});
+  if(m<S.clock)return stop('Its departure time had already passed when the plan changed.',true);
+  if(dep<p.busy)return stop(p.why==='refit'?'The cabin was being refitted.':p.why==='transfer'?'The aircraft was on its transfer flight.':'The aircraft was still busy.',p.why);
+  if(p.loc!==f.from)return stop(`The aircraft was in ${C[p.loc][0]}.`,fresh);
+  const bad=failure(check(f,d,p.id,{use:slotUse(f.no),legs:[]}));if(bad)return stop(bad);
+  if(p.cond<30)return stop('The aircraft is in too poor a condition to fly.');
+  if(p.cond<60&&hash(p.reg+f.no+S.day)<(60-p.cond)/100*(1.6-contractor()[2]*.2))return stop('Technical fault: the aircraft needs more maintenance time.');
+  p.loc=f.to;p.busy=dep+l.ready-l.dep;p.why='';
+  const T=TYPES[p.t],seat=seats(p),b=S.book[bookKey(f.no,S.day)]||{y:0,c:0,k:0,rev:0,share:0},dist=km(f.from,f.to),speed=cruise(dist,l.b)/T[3],y=Math.min(b.y,seat.y),c=Math.min(b.c,seat.c),k=Math.min(b.k,seat.k),pf=profile(f.svc);
+  const cost=350+T[1]*7+T[1]*dist*.05*(.6+.4*speed*speed)+y*serviceCost(pf,'y',dist)+c*serviceCost(pf,'c',dist)+l.b/60*T[1]*(5-contractor()[1])*.35;
+  N.flights.push({no:f.no,from:f.from,to:f.to,m,z:m+l.b,id:p.id,reg:p.reg,y,c,k,t:Math.min(b.t||0,y),sy:seat.y,sc:seat.c,sk:seat.k,rev:Math.round(b.rev),cr:Math.round(b.cr||0),share:b.share,profit:Math.round(b.rev-cost)})}
+const FIGURES = ['flights','missed','rev','cr','profit','seats','pax','transfer','sko','skt','ct','co','fko','fkt'];
+function endDay(){const before=tier(),notes=[],{flights,cancelled}=S.now,routes={};let pax=0,profit=0,space=0,gain=0,hours=0;
+  const w=(S.day-1)/7|0;if(!S.weeks[0]||S.weeks[0].w!==w){S.weeks.unshift({w,ap:[],...Object.fromEntries(FIGURES.map(k=>[k,0]))});S.weeks.length=Math.min(S.weeks.length,8);S.imgWas={...S.img}}const W=S.weeks[0];
+  for(const f of flights){const sold=f.y+f.c,seat=f.sy+f.sc,d=km(f.from,f.to),key=pairKey(f.from,f.to),r=routes[key]=routes[key]||{sold:0,seats:0,profit:0,share:0,k:0,sk:0};
+    r.sold+=sold;r.seats+=seat;r.profit+=f.profit;r.share=Math.max(r.share,f.share);r.k+=f.k;r.sk+=f.sk;pax+=sold;space+=seat;profit+=f.profit;hours+=(f.z-f.m)/60;
+    for(const[k,v]of Object.entries({flights:1,rev:f.rev,cr:f.cr,profit:f.profit,seats:seat,pax:sold,transfer:f.t,sko:seat*d,skt:sold*d,ct:f.sk,co:f.k,fko:f.sk*d,fkt:f.k*d}))W[k]+=v;
+    for(const a of[f.from,f.to])if(!W.ap.includes(a))W.ap.push(a)}
+  const load=space?pax/space:0,fail=cancelled.filter(x=>!x.quiet),missed=fail.length;W.missed+=missed;moveImage(flights,missed,hours);
+  if(flights.length)gain=profit>0?Math.round(Math.sqrt(pax)*(.25+load)*.8):-Math.min(40,Math.round(5+Math.sqrt(-profit)/20));
+  gain-=Math.min(20,missed*2);S.rep=Math.max(TIERS[before].at,S.rep+gain);S.gain=gain;S.last={day:S.day,flights,cancelled,routes,pax,profit,load};
+  for(const[k,r]of Object.entries(routes)){const h=S.pairs[k]=S.pairs[k]||[];h.push({d:S.day,s:r.seats,p:Math.round(market(km(...k.split('-')))*fareOf(k).y/100),sold:r.sold,sh:Math.round(r.share*1000)/10,k:r.k,sk:r.sk});if(h.length>91)h.shift()}
+  S.history=[...S.history,{day:S.day,pax,profit}].slice(-60);
+  if(missed)notes.push(`${flightNo(fail[0].no)} ${missed>1?`and ${missed-1} more were`:'was'} cancelled. ${fail[0].why}`);
+  for(const p of S.fleet){if(p.due>S.day)continue;const u=p.paused||!flights.some(f=>f.id===p.id)?null:upkeep(p.id),old=p.cond;p.cond=Math.round(10*Math.max(5,Math.min(100,p.cond+(!u?3:u.ratio<1?-(1-u.ratio)*12:Math.min(3,.5+(u.ratio-1)*3)*(.4+contractor()[2]*.2)))))/10;
+    if(old>=60&&p.cond<60)notes.push(`${p.reg} is down to ${Math.round(p.cond)}% condition and may start missing flights. Give it more time on the ground.`)}
+  for(const[k,r]of Object.entries(routes)){const x=S.rival[k]=S.rival[k]||{n:0,cut:0,hot:0},[a,b]=k.split('-'),name=C[a][0]+'–'+C[b][0];x.hot=r.share>.45?(x.hot||0)+1:0;
+    if(x.hot>=4){x.hot=0;const add=(hash(k+S.day)<.5||!rival(a,b).n)&&x.n<6;if(!add&&x.cut>=.2)continue;if(add){x.n++;for(const q of[a,b])S.press[q]=Math.min(12,(S.press[q]||0)+1)}else x.cut+=.05;
+      const all=rivalFlights(a,b),who=all.length?all[all.length-1].name:'A rival',text=add?`${who} added a flight on ${name}.`:`${who} cut its fares on ${name}.`;notes.push(text);addNews(a,text);addNews(b,text)}}
+  for(const id in S.book)if(+id.split('@')[1]<=S.day)delete S.book[id];
+  S.day++;S.clock=0;S.now=null;
+  for(const p of S.fleet)if(p.due===S.day)notes.push(`${p.reg}, your new ${TYPES[p.t][0]}, was delivered to ${C[p.loc][0]}.`);
+  if(tier()>before){const t=TIERS[tier()];notes.unshift(`You're now a ${t.n}: longer routes, up to ${t.fleet>900?'unlimited':t.fleet} aircraft, and new aircraft types.`)}
+  S.news=notes.slice(0,6)}
+function flyDay(){runTo(DAY);endDay()}
+const addNews = (a,text) => {S.wire.unshift({day:S.day,a,text});S.wire.length=Math.min(S.wire.length,200)};
+
+// ---------- airline ----------
+const letters = n => String.fromCharCode(65+(n/676|0)%26,65+(n/26|0)%26,65+n%26);
+function newPlane(t,cab=1,due=S.day){const id=S.nextId++;return{id,reg:'SB-'+letters(id-1),nick:'',t,cab,cond:100,loc:S.base,busy:0,why:'',due,born:due,paused:false}}
+function newAirline(base,name,code){return{v:2,base,name,code,day:1,rep:0,fleet:[],flights:[],fare:{},rival:{},book:{},wire:[],used:[],cabins:[],profiles:JSON.parse(JSON.stringify(PROFILE_DEFAULTS)),contractor:0,hired:-99,clock:0,sold:0,now:null,press:{},stations:[],img:{y:50,c:50,k:50},imgWas:null,mood:60,weeks:[],notes:'',history:[],pairs:{},nextId:1,last:null,gain:0,news:['Your first aircraft is ready. Plan its week, then start the clock.']}}
+// New aircraft come off each production line one at a time, behind other airlines' orders.
+function deliveryDay(t){const wait=TYPES[t][11],queue=S.fleet.filter(p=>p.t===t&&p.due>S.day).map(p=>p.due),others=Math.round(hash(t+'line'+(S.day/7|0))*wait);
+  return queue.length?Math.max(...queue)+wait:S.day+wait+others}
+// Three used aircraft a week: here today, but worn, and parked somewhere else.
+function usedOffers(){const w=(S.day-1)/7|0,open=reachable(),types=TYPES.map((x,i)=>i).filter(i=>TYPES[i][6]<=tier());
+  return[0,1,2].map(i=>{const h=n=>hash('used'+S.base+w+'-'+i+n);return{id:w+'-'+i,t:types[h('t')*types.length|0],cond:55+(h('c')*35|0),loc:open.length?open[h('l')*open.length|0]:S.base}}).filter(o=>!S.used.includes(o.id))}
+const nextNo = () => {const used=new Set(S.flights.map(f=>f.no));let n=1;while(used.has(n))n++;return n};
+const emptyDays = (id=0) => DAYS.map(()=>({ac:id,off:0,adj:0}));
+// Saves from the first version held daily round trips. Turn each into two flight numbers flown every day.
+function migrate(o){S=newAirline(o.base,'My airline','SB');Object.assign(S,{day:o.day,rep:o.rep,rival:o.rival||{},gain:o.gain||0});
+  for(const[c,v]of Object.entries(o.fare||{}))S.fare[pairKey(o.base,c)]={y:v,c:v,k:100};
+  for(const q of o.fleet){const p=newPlane(q.t,0);S.fleet.push(p);
+    for(const r of q.trips){const b=block(q.t,km(S.base,r.to));
+      S.flights.push({no:r.no,from:S.base,to:r.to,dep:mod(r.dep),px:1,svc:1,old:true,days:emptyDays(p.id)},{no:r.no+1,from:r.to,to:S.base,dep:mod(r.dep+b+TYPES[q.t][4]),px:1,svc:1,old:true,days:emptyDays(p.id)})}}
+  for(const f of S.flights)f.days.forEach((x,d)=>{const l=leg(f,d,plane(x.ac).t);x.k=[l.dep,l.arr]});S.stations=[...new Set(S.flights.flatMap(f=>[f.from,f.to]))].filter(a=>a!==S.base);
+  // Start each aircraft where its first flight of the day leaves from.
+  for(const p of S.fleet){const l=legsOf(p.id)[0];if(l)p.loc=l.from}
+  S.news=['Your airline moved to the new flight planner. Every round trip is now two flight numbers that you can edit by day.'];return S}
+const inReach = () => Object.keys(C).filter(a=>a!==S.base&&km(S.base,a)<=TIERS[tier()].km).sort((a,b)=>C[a][0].localeCompare(C[b][0]));
+
+const reachable = () => inReach().filter(a=>hasAccess(COUNTRY[a]));
