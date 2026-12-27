@@ -4,7 +4,7 @@ A free airline game that runs in your browser. Money never runs out. Airport slo
 
 ## Play
 
-Open `index.html` in a browser. There is nothing to install or build.
+Play online at https://acadianmapper.github.io/airliner/, or download `index.html` and open it in a browser. There is nothing to install or build.
 
 You need an internet connection the first time, because the page loads the D3 map library from cdnjs.
 
@@ -18,3 +18,4 @@ Your airline is saved in the browser you play in, so it doesn't carry over to an
 ## Files
 
 - `index.html`: the whole game, including its styles, code, map and airport data.
+- `CHANGELOG.md`: what changed in each update.
