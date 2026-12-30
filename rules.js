@@ -313,6 +313,17 @@ const bookKey = (no,day) => no+'@'+day;
 // A flight's prices are fixed when it goes on sale, three days before it leaves. New prices reach the flights after that.
 const firstOpenDay = () => S.day+(S.sold===S.day?4:3);
 const priceOf = (f,day) => {const b=S.book[bookKey(f.no,day)],q=S.fare[pairKey(f.from,f.to)]||{y:100,c:100,k:100};return b&&b.fx||{y:q.y/100*f.px,c:q.c/100*f.px,k:q.k/100}};
+// Automatic prices. A route follows the switch for all routes unless it has its own. After each change the game waits until flights
+// sold at the new price have flown, then moves the price of each class a small step towards nearly full aircraft.
+const isAuto = key => S.auto.routes[key]??S.auto.all;
+const autoFrom = (key,from) => S.auto.log[key]={from,days:0,y:[0,0],c:[0,0],k:[0,0]}; // counts flights from that day on
+const AUTO_MIN = 80, AUTO_MAX = 160;
+const autoStep = load => load>=.98?5:load>=.94?2:load>=.8?0:load>=.6?-3:-5;
+function autoPrices(flights){const seen=new Set;for(const f of flights){const key=pairKey(f.from,f.to);if(!isAuto(key))continue;const A=S.auto.log[key]||autoFrom(key,0);if(S.day<A.from)continue;
+    if(!seen.has(key)){seen.add(key);A.days++}for(const c of['y','c','k']){A[c][0]+=f[c];A[c][1]+=f['s'+c]}}
+  for(const key of seen){const A=S.auto.log[key];if(A.days<2)continue;const fare=fareOf(key);let moved=false;
+    for(const c of['y','c','k']){const[sold,room]=A[c],was=fare[c],step=room?autoStep(sold/room):0;if(step)fare[c]=step>0?Math.max(was,Math.min(AUTO_MAX,was+step)):Math.min(was,Math.max(AUTO_MIN,was+step));if(fare[c]!==was)moved=true}
+    autoFrom(key,moved?S.day+4:0)}}
 // Sells one day's worth of bookings for flights leaving 0 to 3 days from now.
 function sellDay(){for(let ahead=0;ahead<=SALE_DAYS;ahead++){const day=S.day+ahead,dow=(day-1)%7,groups={};
     for(const x of planned(day))(groups[x.f.from+x.f.to]=groups[x.f.from+x.f.to]||[]).push(x);
@@ -361,6 +372,7 @@ function endDay(){const before=tier(),notes=[],{flights,cancelled}=S.now,routes=
   gain-=Math.min(20,missed*2);S.rep=Math.max(TIERS[before].at,S.rep+gain);S.gain=gain;S.last={day:S.day,flights,cancelled,routes,pax,profit,load};
   for(const[k,r]of Object.entries(routes)){const h=S.pairs[k]=S.pairs[k]||[];h.push({d:S.day,s:r.seats,p:Math.round(r.fare/r.seats),sold:r.sold,sh:Math.round(r.share*1000)/10,k:r.k,sk:r.sk});if(h.length>91)h.shift()}
   S.history=[...S.history,{day:S.day,pax,profit}].slice(-60);
+  autoPrices(flights);
   if(missed)notes.push(`${flightNo(fail[0].no)} ${missed>1?`and ${missed-1} more were`:'was'} cancelled. ${fail[0].why}`);
   for(const p of S.fleet){if(p.due>S.day)continue;const u=p.paused||!flights.some(f=>f.id===p.id)?null:upkeep(p.id),old=p.cond;p.cond=Math.round(10*Math.max(5,Math.min(100,p.cond+(!u?3:u.ratio<1?-(1-u.ratio)*12:Math.min(3,.5+(u.ratio-1)*3)*(.4+contractor()[2]*.2)))))/10;
     if(old>=60&&p.cond<60)notes.push(`${p.reg} is down to ${Math.round(p.cond)}% condition and may start missing flights. Give it more time on the ground.`)}
@@ -380,7 +392,7 @@ const addNews = (a,text) => {S.wire.unshift({day:S.day,a,text});S.wire.length=Ma
 // ---------- airline ----------
 const letters = n => String.fromCharCode(65+(n/676|0)%26,65+(n/26|0)%26,65+n%26);
 function newPlane(t,cab=1,due=S.day){const id=S.nextId++;return{id,reg:'SB-'+letters(id-1),nick:'',t,cab,cond:100,loc:S.base,busy:0,why:'',due,born:due,paused:false,lease:null,loan:null}}
-function newAirline(base,name,code){return{v:2,base,name,code,day:1,rep:0,fleet:[],flights:[],fare:{},rival:{},book:{},wire:[],used:[],cabins:[],profiles:JSON.parse(JSON.stringify(PROFILE_DEFAULTS)),contractor:0,hired:-99,clock:0,sold:0,now:null,press:{},stations:[],img:{y:50,c:50,k:50},imgWas:null,mood:60,weeks:[],notes:'',history:[],pairs:{},nextId:1,last:null,gain:0,cash:START_CASH,books:[],bank:[],air:[],low:0,closed:0,news:['Get your first aircraft, plan its week, then move time forward.']}}
+function newAirline(base,name,code){return{v:2,base,name,code,day:1,rep:0,fleet:[],flights:[],fare:{},rival:{},book:{},wire:[],used:[],cabins:[],profiles:JSON.parse(JSON.stringify(PROFILE_DEFAULTS)),contractor:0,hired:-99,clock:0,sold:0,now:null,press:{},stations:[],img:{y:50,c:50,k:50},imgWas:null,mood:60,weeks:[],notes:'',history:[],pairs:{},nextId:1,last:null,gain:0,cash:START_CASH,books:[],bank:[],air:[],low:0,closed:0,auto:{all:false,routes:{},log:{}},news:['Get your first aircraft, plan its week, then move time forward.']}}
 // New aircraft come off each production line one at a time, behind other airlines' orders.
 function deliveryDay(t){const wait=TYPES[t][11],queue=S.fleet.filter(p=>p.t===t&&p.due>S.day).map(p=>p.due),others=Math.round(hash(t+'line'+(S.day/7|0))*wait);
   return queue.length?Math.max(...queue)+wait:S.day+wait+others}

@@ -112,8 +112,8 @@ const ACT={
     const hit=S.flights.find(f=>okBefore.has(f.no)&&flightProblem(f));if(hit){S.profiles=old;return toast(`Not saved. The longer turnaround would break ${flightNo(hit.no)}. Give it more ground time, or save a copy instead.`)}
     save();location.hash='service';toast(`${V.name} is saved.`)},
   // prices
-  defprice(k){S.fare[k]={y:100,c:100,k:100};commit('Default prices are back.')},
-  bulkprice(){const a=val('k-ap'),by=+val('k-by'),base=val('k-base');let n=0;UI.bulk={by,base};for(const k of ownPairs()){if(a&&!k.split('-').includes(a))continue;const f=fareOf(k);for(const c of['y','c','k'])if($('k-'+c).checked)f[c]=Math.max(50,Math.min(200,Math.round((base==='now'?f[c]:100)*(1+by/100))));n++}commit(`Changed prices on ${n} route${n===1?'':'s'}, for flights from ${dayName(firstOpenDay())}.`)}};
+  defprice(k){if(isAuto(k))return;S.fare[k]={y:100,c:100,k:100};commit('Default prices are back.')},
+  bulkprice(){const a=val('k-ap'),by=+val('k-by'),base=val('k-base');let n=0,skip=0;UI.bulk={by,base};for(const k of ownPairs()){if(a&&!k.split('-').includes(a))continue;if(isAuto(k)){skip++;continue}const f=fareOf(k);for(const c of['y','c','k'])if($('k-'+c).checked)f[c]=Math.max(50,Math.min(200,Math.round((base==='now'?f[c]:100)*(1+by/100))));n++}commit(n?`Changed prices on ${n} route${n===1?'':'s'}, for flights from ${dayName(firstOpenDay())}.${skip?` ${skip} with automatic prices stayed as they were.`:''}`:'Nothing changed. These routes have automatic prices. Turn that off first.')}};
 const onSched=()=>location.hash.startsWith('#schedule');
 const fresh=()=>{UI.hr={};if(onSched())newDraft(planFor,D.from,D.to);else newDraft(planFor)};
 // A warning when the aircraft has too little time on the ground.
@@ -128,7 +128,9 @@ const INPUT={
   no(v){D.no=Math.max(1,Math.min(9999,Math.round(+v)||nextNo()))},from(v){D.from=v},to(v){D.to=v},dep(v){UI.hr={};const[h,m]=(v||'07:00').split(':');D.dep=+h*60+ +m},px(v){D.px=+v},svc(v){D.svc=+v},
   existing(v){if(v){editDraft(+v,planFor);D.days.forEach(x=>{if(!x.ac)x.ac=planFor})}},day(v,i,el){D.days[i].ac=el.checked?planFor:0},off(v,i){D.days[i].off=+v},
   nick(v){plane(planFor).nick=v.trim();save()},stop(v,i){UI.stops[i]=v},
-  sel(v,i,el){UI.fleetSel=el.checked?[...UI.fleetSel,+i]:UI.fleetSel.filter(x=>x!==+i)},price(v,k){const[key,c]=k.split(',');fareOf(key)[c]=+v;save()}};
+  sel(v,i,el){UI.fleetSel=el.checked?[...UI.fleetSel,+i]:UI.fleetSel.filter(x=>x!==+i)},price(v,k){const[key,c]=k.split(',');if(isAuto(key))return;fareOf(key)[c]=+v;save()},
+  autoall(v,k,el){S.auto={all:el.checked,routes:{},log:{}};for(const q of ownPairs())autoFrom(q,firstOpenDay());save();toast(el.checked?'Prices on every route now adjust themselves.':'Prices stay where they are until you change them.')},
+  auto(v,key,el){S.auto.routes[key]=el.checked;autoFrom(key,firstOpenDay());save();toast(`${routeName(key)}: ${el.checked?'prices now adjust themselves.':'you set the prices.'}`)}};
 document.addEventListener('click',e=>{for(const m of document.querySelectorAll('nav details[open]'))if(!m.contains(e.target)||e.target.closest('.menu a'))m.open=false;const b=e.target.closest('[data-act]');if(b&&!b.disabled)ACT[b.dataset.act](b.dataset.v,b)});
 document.addEventListener('change',e=>{const f=INPUT[e.target.dataset.in];if(!f)return;let v=e.target.value;if('place'in e.target.dataset){if(!v)return;v=findPlace(v);if(!v){toast(`No airport matches “${e.target.value}”.`);render();return}}f(v,e.target.dataset.v,e.target);render()});
 // An airport field empties when you enter it, so that the browser suggests every match, and fills again if you leave it unchanged.

@@ -2,6 +2,12 @@
 
 Every Skyledger update, newest first. Dates are in UTC.
 
+## 0.5.2 (2026-12-30)
+
+- Ticket and cargo prices can adjust themselves. Turn it on for all routes on the Prices page, or for one route at a time.
+- Prices rise in small steps when flights sell out and fall when seats stay empty. They stay between 80% and 160% of the default.
+- It is off until you turn it on, and airlines saved in earlier versions still load.
+
 ## 0.5.1 (2026-12-30)
 
 - When you choose an airport for a flight, the suggestions now start with the ones closest to your home base.
