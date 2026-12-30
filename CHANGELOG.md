@@ -2,6 +2,10 @@
 
 Every Skyledger update, newest first. Dates are in UTC.
 
+## 0.5.1 (2026-12-30)
+
+- When you choose an airport for a flight, the suggestions now start with the ones closest to your home base.
+
 ## 0.5.0 (2026-12-30)
 
 - Money is real now. A new airline starts with $10 million and no aircraft, and closes after two weeks below zero.

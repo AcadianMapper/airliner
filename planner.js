@@ -12,9 +12,9 @@ function findPlace(text){const t=(text||'').trim(),m=t.match(/\(([A-Z]{3})\)$/),
   return BY_SIZE.find(a=>plain(C[a][0])===q)||BY_SIZE.find(a=>plain(C[a][0]).startsWith(q))||BY_SIZE.find(a=>plain(C[a][0]).includes(q))||''}
 const picker = (id,sel,attrs='',list='reach') => `<input id="${id}" class="place" list="list-${list}" value="${esc(placeName(sel))}" placeholder="City or code" data-place autocomplete="off" spellcheck="false" ${attrs}>`;
 let listKey='';
-// The suggestion lists stay in the page and are only rebuilt when your reach or your permits change.
+// Suggestions run from the airport nearest your base to the farthest. The lists stay in the page and are only rebuilt when your reach or your permits change.
 function fillLists(){const all=$('list-all'),reach=$('list-reach');if(!all.firstChild)all.innerHTML=BY_SIZE.map(a=>`<option value="${esc(placeName(a))}">${COUNTRY[a]}</option>`).join('');
-  if(!S)return;const open=new Set(reachable()),k=S.base+open.size;if(k===listKey)return;listKey=k;reach.innerHTML=[S.base,...[...inReach()].sort((a,b)=>C[b][3]-C[a][3])].map(a=>`<option value="${esc(placeName(a))}">${COUNTRY[a]}${a===S.base?', your base':`, ${km(S.base,a)} km${open.has(a)?'':', needs a permit'}`}</option>`).join('')}
+  if(!S)return;const open=new Set(reachable()),k=S.base+open.size;if(k===listKey)return;listKey=k;reach.innerHTML=[S.base,...[...inReach()].sort((a,b)=>sameCity(S.base,a)-sameCity(S.base,b)||km(S.base,a)-km(S.base,b))].map(a=>`<option value="${esc(placeName(a))}">${COUNTRY[a]}${a===S.base?', your base':`, ${km(S.base,a)} km${sameCity(S.base,a)?', same city as your base':open.has(a)?'':', needs a permit'}`}</option>`).join('')}
 const pct = (n,lo,hi) => `<span class="${n<lo?'bad':n<hi?'warn':'good'}">${Math.round(n)}%</span>`;
 const cabinTags = p => {const s=seats(p);return`<span class="tag y">Y ${s.y}</span> <span class="tag c">C ${s.c}</span>`};
 const cabinOptions = (t,sel) => cabinsFor(t).map(c=>opt(c.id,`${esc(c.name)} (Y ${c.y.n}, C ${c.c.n})`,c.id===sel)).join('');
