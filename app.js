@@ -85,6 +85,7 @@ const ACT={
   applyback(){const e=saveDraft();if(e)return toast(e);const f=D,l=leg(f,f.days.findIndex(x=>x.ac===planFor),plane(planFor).t),days=f.days.map(x=>({ac:x.ac===planFor?planFor:0,off:0,adj:0})),over=l.ready>=(l.d+1)*DAY;
     newDraft(planFor,f.to,f.from);D.days=over?days.map((_,d)=>days[(d+6)%7]):days;D.dep=mod(l.ready);const m=nextFree(D,planFor);if(m>=0)D.dep=m;UI.hr={};if(onSched())location.hash=`schedule-${D.from}-${D.to}`;commit(m>=0?`${flightNo(f.no)} is in the plan. Here is the return flight.`:`${flightNo(f.no)} is in the plan, but no return time passes every check. Try another aircraft or fewer days.`)},
   delflight(){const f=S.flights.find(f=>f.no===D.no);f.days.forEach(x=>{if(x.ac===planFor)x.ac=0});putFlight(f);if(onSched())D=null;else newDraft(planFor);commit(`${flightNo(f.no)} was removed.`)},
+  connect(){const r=connectPlan(planFor),n=r.added.length,g=r.left[0];newDraft(planFor);commit(`${n?`Added ${r.added.map(f=>`${flightNo(f.no)} ${f.from}–${f.to}`).slice(0,3).join(', ')}${n>3?` and ${n-3} more`:''}.`:''}${g?` ${n?'One gap is':'No flight fits'}${n?' still open':''} from ${C[g.have][0]} to ${C[g.at.from][0]}. ${r.why||'Leave more time there, or choose another aircraft.'}`:''}${tired()}`.trim()||'There are no gaps.')},
   op(v,el){const o=val('op');if(!o)return;if(o==='clear'&&!confirmPress(el,'clear'))return;const e=planOp(planFor,o);newDraft(planFor);commit(e||'Done.')},
   transferplan(){const to=+val('tgt'),e=movePlan(planFor,to,$('tadj').checked,$('tsafe').checked);if(e)return toast(e);D=null;save();toast('The plan moved.');location.hash='plan-'+to},
   cabin(){const p=plane(planFor),e=refit(p,+val('cab'));commit(e||'The cabin is being changed.')},
@@ -129,6 +130,7 @@ const INPUT={
   existing(v){if(v){editDraft(+v,planFor);D.days.forEach(x=>{if(!x.ac)x.ac=planFor})}},day(v,i,el){D.days[i].ac=el.checked?planFor:0},off(v,i){D.days[i].off=+v},
   nick(v){plane(planFor).nick=v.trim();save()},stop(v,i){UI.stops[i]=v},
   sel(v,i,el){UI.fleetSel=el.checked?[...UI.fleetSel,+i]:UI.fleetSel.filter(x=>x!==+i)},price(v,k){const[key,c]=k.split(',');if(isAuto(key))return;fareOf(key)[c]=+v;save()},
+  rescue(v,k,el){S.rescue=el.checked;save()},
   autoall(v,k,el){S.auto={all:el.checked,routes:{},log:{}};for(const q of ownPairs())autoFrom(q,firstOpenDay());save();toast(el.checked?'Prices on every route now adjust themselves.':'Prices stay where they are until you change them.')},
   auto(v,key,el){S.auto.routes[key]=el.checked;autoFrom(key,firstOpenDay());save();toast(`${routeName(key)}: ${el.checked?'prices now adjust themselves.':'you set the prices.'}`)}};
 document.addEventListener('click',e=>{for(const m of document.querySelectorAll('nav details[open]'))if(!m.contains(e.target)||e.target.closest('.menu a'))m.open=false;const b=e.target.closest('[data-act]');if(b&&!b.disabled)ACT[b.dataset.act](b.dataset.v,b)});

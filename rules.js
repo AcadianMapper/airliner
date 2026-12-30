@@ -343,10 +343,15 @@ function sellDay(){for(let ahead=0;ahead<=SALE_DAYS;ahead++){const day=S.day+ahe
 // The day runs on a clock. runTo sends off every flight that leaves before that minute; endDay adds the day up.
 const nowAbs = () => (S.day-1)*DAY+S.clock;
 const inAir = p => p.busy>nowAbs()&&!p.why;
-function beginDay(){if(S.sold===S.day)return;S.sold=S.day;sellDay();S.now={flights:[],cancelled:[],done:[],list:planned(S.day).map(x=>x.f.no)}}
+function beginDay(){if(S.sold===S.day)return;S.sold=S.day;sellDay();S.now={flights:[],cancelled:[],done:[],list:planned(S.day).map(x=>x.f.no),moved:[]};for(const p of S.fleet)bringOver(p)}
+// An aircraft that is not where its next flight leaves flies there empty, if it can get there in time. It waits when a flight from where it is comes first.
+function bringOver(p,at=nowAbs()){if(!S.rescue||p.paused||p.due>S.day||p.why&&p.busy>at)return;const start=Math.max(at,p.busy),legs=legsOf(p.id),now=mod(start,WEEK),T=TYPES[p.t];
+  const next=legs.map(l=>{const w=mod(l.dep-now,WEEK);return{l,wait:w||(S.now.done.includes(l.no)?WEEK:0)}}).sort((a,b)=>a.wait-b.wait);
+  for(const{l,wait}of next){if(l.from===p.loc)return;const d=km(p.loc,l.from);if(d>T[2]||RUNWAY[l.from]<T[12]||block(p.t,d)+T[4]>wait)continue;const cost=ferryPrice(p,d);if(S.cash<cost)return;
+    pay('refits',-cost,`Transfer flight, ${p.reg}`);(S.now.moved=S.now.moved||[]).push({reg:p.reg,from:p.loc,to:l.from});p.busy=start+block(p.t,d)+T[4];p.why='transfer';p.loc=l.from;return}}
 function runTo(clock){beginDay();const d=today(),N=S.now,due=[];
   for(const x of planned(S.day)){const m=x.l.dep-d*DAY;if(m<clock&&N.list.includes(x.f.no)&&!N.done.includes(x.f.no))due.push({...x,m})}
-  due.sort((a,b)=>a.m-b.m);for(const x of due){N.done.push(x.f.no);depart(x,d,N)}
+  due.sort((a,b)=>a.m-b.m);for(const x of due){N.done.push(x.f.no);depart(x,d,N);bringOver(x.p,(S.day-1)*DAY+x.m)}
   S.clock=clock;bookLandings(nowAbs());return due.length}
 function depart({f,p,l,m},d,N){const dep=(S.day-1)*DAY+m,fresh=S.day-(f.since||-9)<=1,stop=(why,quiet)=>{const b=S.book[bookKey(f.no,S.day)];if(b&&!quiet)pay('refunds',-40*(b.y+b.c),`${flightNo(f.no)} was cancelled`);N.cancelled.push({no:f.no,from:f.from,to:f.to,m,z:m+l.b,id:p.id,reg:p.reg,why,quiet:!!quiet})};
   if(m<S.clock)return stop('Its departure time had already passed when the plan changed.',true);
@@ -373,6 +378,7 @@ function endDay(){const before=tier(),notes=[],{flights,cancelled}=S.now,routes=
   for(const[k,r]of Object.entries(routes)){const h=S.pairs[k]=S.pairs[k]||[];h.push({d:S.day,s:r.seats,p:Math.round(r.fare/r.seats),sold:r.sold,sh:Math.round(r.share*1000)/10,k:r.k,sk:r.sk});if(h.length>91)h.shift()}
   S.history=[...S.history,{day:S.day,pax,profit}].slice(-60);
   autoPrices(flights);
+  const M=S.now.moved||[];if(M.length)notes.push(`${M[0].reg} flew empty from ${C[M[0].from][0]} to ${C[M[0].to][0]} for its next flight.${M.length>1?` ${M.length-1} more transfer flight${M.length>2?'s':''} that day.`:''}`);
   if(missed)notes.push(`${flightNo(fail[0].no)} ${missed>1?`and ${missed-1} more were`:'was'} cancelled. ${fail[0].why}`);
   for(const p of S.fleet){if(p.due>S.day)continue;const u=p.paused||!flights.some(f=>f.id===p.id)?null:upkeep(p.id),old=p.cond;p.cond=Math.round(10*Math.max(5,Math.min(100,p.cond+(!u?3:u.ratio<1?-(1-u.ratio)*12:Math.min(3,.5+(u.ratio-1)*3)*(.4+contractor()[2]*.2)))))/10;
     if(old>=60&&p.cond<60)notes.push(`${p.reg} is down to ${Math.round(p.cond)}% condition and may start missing flights. Give it more time on the ground.`)}
@@ -392,7 +398,7 @@ const addNews = (a,text) => {S.wire.unshift({day:S.day,a,text});S.wire.length=Ma
 // ---------- airline ----------
 const letters = n => String.fromCharCode(65+(n/676|0)%26,65+(n/26|0)%26,65+n%26);
 function newPlane(t,cab=1,due=S.day){const id=S.nextId++;return{id,reg:'SB-'+letters(id-1),nick:'',t,cab,cond:100,loc:S.base,busy:0,why:'',due,born:due,paused:false,lease:null,loan:null}}
-function newAirline(base,name,code){return{v:2,base,name,code,day:1,rep:0,fleet:[],flights:[],fare:{},rival:{},book:{},wire:[],used:[],cabins:[],profiles:JSON.parse(JSON.stringify(PROFILE_DEFAULTS)),contractor:0,hired:-99,clock:0,sold:0,now:null,press:{},stations:[],img:{y:50,c:50,k:50},imgWas:null,mood:60,weeks:[],notes:'',history:[],pairs:{},nextId:1,last:null,gain:0,cash:START_CASH,books:[],bank:[],air:[],low:0,closed:0,auto:{all:false,routes:{},log:{}},news:['Get your first aircraft, plan its week, then move time forward.']}}
+function newAirline(base,name,code){return{v:2,base,name,code,day:1,rep:0,fleet:[],flights:[],fare:{},rival:{},book:{},wire:[],used:[],cabins:[],profiles:JSON.parse(JSON.stringify(PROFILE_DEFAULTS)),contractor:0,hired:-99,clock:0,sold:0,now:null,press:{},stations:[],img:{y:50,c:50,k:50},imgWas:null,mood:60,weeks:[],notes:'',history:[],pairs:{},nextId:1,last:null,gain:0,cash:START_CASH,books:[],bank:[],air:[],low:0,closed:0,auto:{all:false,routes:{},log:{}},rescue:true,news:['Get your first aircraft, plan its week, then move time forward.']}}
 // New aircraft come off each production line one at a time, behind other airlines' orders.
 function deliveryDay(t){const wait=TYPES[t][11],queue=S.fleet.filter(p=>p.t===t&&p.due>S.day).map(p=>p.due),others=Math.round(hash(t+'line'+(S.day/7|0))*wait);
   return queue.length?Math.max(...queue)+wait:S.day+wait+others}

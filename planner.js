@@ -85,6 +85,7 @@ function weekView(id,legs){const T=TYPES[plane(id).t],rows=DAYS.map(()=>''),br=n
   legs.forEach(l=>put(l.dep,l.arr,(s,first)=>`<button class="${l.no===(D&&D.no)?'on':''}${err.has(l)?' x':''}" style="${s}" data-act="edit" data-v="${l.no}" title="${flightNo(l.no)} ${l.from}–${l.to} ${hm(l.dep)}–${hm(l.arr)}">${first?flightNo(l.no)+`<span>${hm(l.dep)}${l.b>=110?`<em>${hm(l.arr)}</em>`:''}</span>`:'…'}</button>`));
   return`<section class="card"><h2>Weekly flight plan</h2><div class="scroll" id="weekscroll"><div class="week"><div class="hours">${Array.from({length:24},(_,h)=>`<span>${h}</span>`).join('')}</div>${rows.map((r,d)=>`<div class="dayrow"><b>${DAYS[d].slice(0,3)}</b><div class="lane">${r}</div></div>`).join('')}</div></div>
   <p><small>Click a flight to edit it. The highlighted flight is the one above. Hatched is turnaround, blue is maintenance time. Red marks a flight that will be cancelled.</small></p>
+  ${(g=>g.length?`<div class="warn"><p>${plane(id).reg} is in ${C[g[0].have][0]} when ${flightNo(g[0].at.no)} leaves ${C[g[0].at.from][0]} on ${DAYS[g[0].at.d]}.${g.length>1?` There are ${g.length} gaps like this a week.`:''}</p><button class="p" data-act="connect">Add the missing flights</button></div>`:'')(breaks(legsOf(id)))}
   ${S.flights.some(f=>f.days.some(x=>x.ac===id))?`<div class="row"><select id="op" aria-label="Flight plan operation">${opt('','Choose an operation')}${opt('copy','Copy Monday to every day')}${opt('weekend','Remove weekend flights')}${opt('later','Move everything 15 minutes later')}${opt('earlier','Move everything 15 minutes earlier')}${opt('clear','Clear the whole plan')}</select><button data-act="op">Run</button></div>`:''}</section>`}
 function planTools(id){const targets=S.fleet.filter(p=>p.id!==id);if(!targets.length||!S.flights.some(f=>f.days.some(x=>x.ac===id)))return'';
   return`<section class="card"><h2>Transfer flight plan</h2><div class="row end"><label>Target aircraft<select id="tgt">${targets.map(p=>opt(p.id,`${p.reg} · ${TYPES[p.t][0]}`)).join('')}</select></label><label class="in"><input type="checkbox" id="tadj" checked>Use the target's best cruise speed</label><label class="in"><input type="checkbox" id="tsafe" checked>Only transfer without errors</label><button data-act="transferplan">Transfer</button></div><small>Without the last option the plan moves even if flights no longer fit. Those are marked red and get cancelled until you fix them.</small></section>`}
@@ -111,6 +112,15 @@ function planOp(id,op){const mine=()=>S.flights.filter(f=>f.days.some(x=>x.ac===
   if(op==='weekend')return tryPlan(id,()=>mine().forEach(f=>[5,6].forEach(d=>{if(f.days[d].ac===id)f.days[d].ac=0})));
   if(op==='copy')return tryPlan(id,()=>mine().forEach(f=>{const m=f.days[0];for(let d=1;d<7;d++)if(m.ac===id)f.days[d]={...m};else if(f.days[d].ac===id)f.days[d].ac=0}));
   const by=op==='later'?15:-15;return tryPlan(id,()=>mine().forEach(f=>{const own=f.days.every(x=>!x.ac||x.ac===id);if(own&&f.dep+by>=0&&f.dep+by<DAY)f.dep+=by;else f.days.forEach(x=>{if(x.ac===id)x.off+=by})}))}
+// Adds the flights that are missing where the aircraft is not at the airport its next flight leaves from.
+function connectPlan(id){const t=plane(id).t,gaps=()=>breaks(legsOf(id));let added=[],why='';const tried=new Set;
+  for(let g=gaps();g.length;g=gaps()){const b=g.find(x=>!tried.has(x.have+x.at.from+x.at.d));if(!b)break;const same=g.filter(x=>x.have===b.have&&x.at.from===b.at.from);let done=false;why=routeRule(b.have,b.at.from)||why;
+    for(const set of same.length>1?[same,[b]]:[[b]]){const L=legsOf(id),starts=set.map(x=>L[(L.findIndex(l=>l.no===x.at.no&&l.d===x.at.d)+L.length-1)%L.length].ready);
+      for(const add of[0,1]){const f={no:nextNo(),from:b.have,to:b.at.from,dep:add?0:Math.max(...starts.map(m=>mod(m,DAY))),px:1,svc:1,days:emptyDays(),since:S.sold===S.day?S.day+1:S.day};starts.forEach(m=>f.days[mod(Math.floor(m/DAY)+add,7)].ac=id);
+        const dep=nextFree(f,id);if(dep<0)continue;f.dep=dep;S.flights.push(f);if(!flightProblem(f)&&gaps().length<g.length){stamp(f);added.push(f);done=true;break}S.flights.pop()}
+      if(done)break}
+    if(!done)tried.add(b.have+b.at.from+b.at.d)}
+  return{added,left:gaps(),why}}
 function movePlan(id,to,adjust,safe){const before=JSON.stringify(S.flights),mine=S.flights.filter(f=>f.days.some(x=>x.ac===id));
   mine.forEach(f=>f.days.forEach(x=>{if(x.ac===id){x.ac=to;if(adjust)x.adj=0}}));
   if(safe)for(const f of mine){const e=flightProblem(f);if(e){S.flights=JSON.parse(before);return`Nothing moved. ${flightNo(f.no)}, ${e}`}}

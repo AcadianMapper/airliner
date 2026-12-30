@@ -2,6 +2,12 @@
 
 Every Skyledger update, newest first. Dates are in UTC.
 
+## 0.5.3 (2026-12-30)
+
+- An aircraft at the wrong airport now flies empty to where its next flight leaves, if there is time and money for it. This is on by default and can be turned off on the Fleet page.
+- The flight plan warns when flights do not join up, and one button adds the missing flights.
+- Airlines saved in earlier versions still load.
+
 ## 0.5.2 (2026-12-30)
 
 - Ticket and cargo prices can adjust themselves. Turn it on for all routes on the Prices page, or for one route at a time.
