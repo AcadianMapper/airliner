@@ -3,16 +3,16 @@ const KEY='skyledger1',OLD_KEY='slotbound1',$=id=>document.getElementById(id);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('This browser is not letting the game save.')}};
 let toastTimer=0,world=null,armed='';
 function toast(t){if(!t)return;$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('on'),4500)}
-const NAV=[['Airline',[['Company',[['overview','Dashboard'],['company','Company page'],['options','Settings and reset'],['updates','Updates']]]]],
+const NAV=[['Airline',[['Company',[['overview','Dashboard'],['company','Company page'],['options','Settings'],['updates','Updates'],['startover','Start over']]],['Finance',[['cash','Bills and staff'],['bank','Bank statement'],['accounts','Profit and loss'],['balance','Balance sheet'],['assets','Aircraft and leases'],['loans','Loans']]]]],
   ['Network',[['Planning',[['schedule','Scheduling'],['numbers','Flight numbers'],['route','Route evaluation'],['prices','Market analysis','market']]],['Ground',[['stations','Stations'],['airports','Countries']]]]],
   ['Fleet',[['Flight operations',[['fleet','Fleet management'],['maintenance','Maintenance'],['ops','Operations control']]],['Procurement',[['order','Aircraft catalog'],['used','Used aircraft']]]]],
   ['Sales',[['Capacity',[['cabins','Cabin configurations'],['loads','Load monitoring']]],['Fares and service',[['prices','Prices'],['service','Service profiles']]]]]];
 for(const g of NAV)for(const x of g[1])x[1]=x[1].filter(([k])=>isLive(k));
 const PARENT={country:'airports',airport:'airports',market:'route',plan:'fleet',type:'order',cabin:'cabins',profile:'service'};
-const PAGES={options:()=>companyPage('settings'),updates:updatesPage,country:countryPage,overview:dashboardPage,company:companyPage,stations:stationsPage,schedule:(a,b)=>schedulePage(a,b),airports:airportsPage,route:routePage,numbers:numbersPage,fleet:fleetPage,order:orderPage,used:usedPage,loads:loadsPage,prices:pricesPage,ops:opsPage,maintenance:maintenancePage,cabins:cabinsPage,cabin:cabinPage,service:servicePage,profile:profilePage,
+const PAGES={cash:cashPage,bank:bankPage,balance:balancePage,startover:startOverPage,accounts:accountsPage,assets:assetsPage,loans:loansPage,options:()=>companyPage('settings'),updates:updatesPage,country:countryPage,overview:dashboardPage,company:companyPage,stations:stationsPage,schedule:(a,b)=>schedulePage(a,b),airports:airportsPage,route:routePage,numbers:numbersPage,fleet:fleetPage,order:orderPage,used:usedPage,loads:loadsPage,prices:pricesPage,ops:opsPage,maintenance:maintenancePage,cabins:cabinsPage,cabin:cabinPage,service:servicePage,profile:profilePage,
   airport:a=>C[a]?airportPage(a):airportsPage(),market:(a,b)=>marketPage(a,b),plan:id=>plannerPage(+id),type:i=>typePage(+i)};
 let shown='';
-function headerInfo(){$('who').innerHTML=`<b class="code">${esc(S.code)}</b><span><b>${esc(S.name)}</b><br>${DAYS[today()]}, day ${S.day}</span><span>Money<br><b>∞</b></span><span>Reputation<br><b>${num(S.rep)}</b>${S.gain?` ${S.gain>0?'+':'−'}${Math.abs(S.gain)}`:''}</span>`;headClock()}
+function headerInfo(){$('who').innerHTML=`<b class="code">${esc(S.code)}</b><span><b>${esc(S.name)}</b><br>${DAYS[today()]}, day ${S.day}</span><span>Cash<br><b class="${S.cash<0?'bad':''}">${Math.abs(S.cash)>=1e5?`${S.cash<0?'−':''}$${(Math.abs(S.cash)/1e6).toFixed(S.cash>=1e8?0:2)}M`:money(S.cash)}</b></span><span>Reputation<br><b>${num(S.rep)}</b>${S.gain?` ${S.gain>0?'+':'−'}${Math.abs(S.gain)}`:''}</span>`;headClock()}
 function render(){const[page,...args]=(location.hash.slice(1)||'overview').split('-'),name=PAGES[page]&&isLive(page)?page:'overview',view=$('view'),keep={},focus=document.activeElement&&document.activeElement.id;
   document.querySelectorAll('[id$=scroll]').forEach(e=>keep[e.id]=[e.scrollLeft,e.scrollTop]);
   if(!S){$('nav').innerHTML=$('fly').innerHTML=$('who').innerHTML='';clearInterval(timer);speed=0;fillLists();view.innerHTML=startPage();return}
@@ -20,16 +20,18 @@ function render(){const[page,...args]=(location.hash.slice(1)||'overview').split
   const busiest=ownPairs()[0]||S.base+'-'+firstStop();
   $('nav').innerHTML=NAV.map(g=>`<details name="menu"><summary${g===group?' aria-current="true"':''}>${g[0]}</summary><div class="menu">${g[1].map(([h,items])=>`<div><small>${h}</small>${items.map(([k,n,m])=>`<a href="#${m?'market-'+busiest:k}"${(m?m===name:k===active&&name!=='market')?' aria-current="page"':''}>${n}</a>`).join('')}</div>`).join('')}</div></details>`).join('');
   headerInfo();
+  if(S.closed){view.innerHTML=closedPage();$('fly').innerHTML='';$('ver').textContent='Skyledger '+VERSION;return}
   view.innerHTML=PAGES[name](...args);$('ver').textContent='Skyledger '+VERSION;
   for(const id in keep)if($(id))[$(id).scrollLeft,$(id).scrollTop]=keep[id];
   opsTick();if($('map'))world=startMap($('map'),a=>{location.hash='airport-'+a});
   if(focus&&$(focus)&&!('place'in $(focus).dataset))$(focus).focus({preventScroll:true});
-  if(shown!==location.hash){if(shown)scrollTo(0,0);shown=location.hash}}
+  if(shown!==location.hash){UI.sure=false;if(shown)scrollTo(0,0);shown=location.hash}}
 // ---------- the clock ----------
 const SPEEDS=[0,15,60,240]; // game minutes per second
 let speed=0,lastTick=0,timer=0;
-function headClock(){$('fly').innerHTML=`<b id="clock">${hm(S.clock)}</b><div class="speeds" role="group" aria-label="Clock speed">${[['Pause','<path d="M4 3h4v14H4zM12 3h4v14h-4z"/>'],['Play','<path d="M5 3l12 7-12 7z"/>'],['Fast','<path d="M2 3l8 7-8 7zM10 3l8 7-8 7z"/>'],['Fastest','<path d="M1 4l6 6-6 6zM7 4l6 6-6 6zM13 4l6 6-6 6z"/>']].map(([n,p],i)=>`<button data-act="speed" data-v="${i}" aria-pressed="${speed===i}" aria-label="${n}" title="${n}"><svg viewBox="0 0 20 20" width="18" height="18">${p}</svg></button>`).join('')}</div><button class="p" data-act="fly">${S.clock?'Finish the day':'Fly the day'}</button><button data-act="week">7 days</button>`}
-function setSpeed(n){speed=n;clearInterval(timer);if(n){lastTick=performance.now();timer=setInterval(tick,200)}else if(S)save();if(S)headClock()}
+function headClock(){$('fly').innerHTML=`<b id="clock">${hm(S.clock)}</b><div class="speeds" role="group" aria-label="Clock speed">${[['Pause','<path d="M4 3h4v14H4zM12 3h4v14h-4z"/>'],['Play','<path d="M5 3l12 7-12 7z"/>'],['Fast','<path d="M2 3l8 7-8 7zM10 3l8 7-8 7z"/>'],['Fastest','<path d="M1 4l6 6-6 6zM7 4l6 6-6 6zM13 4l6 6-6 6z"/>']].map(([n,p],i)=>`<button data-act="speed" data-v="${i}" aria-pressed="${speed===i}" aria-label="${n}" title="${n}"><svg viewBox="0 0 20 20" width="18" height="18">${p}</svg></button>`).join('')}</div><button class="p" data-act="fly">Tomorrow</button><button data-act="skip" data-v="7">7 days</button><button data-act="skip" data-v="28">4 weeks</button>${(d=>d?`<button data-act="skip" data-v="${d-S.day}" title="Skip to your next delivery">To delivery, day ${d}</button>`:'')(nextDelivery())}`}
+const nextDelivery=()=>Math.min(...S.fleet.filter(p=>p.due>S.day).map(p=>p.due),1e9)%1e9;
+function setSpeed(n){if(S&&S.closed)n=0;speed=n;clearInterval(timer);if(n){lastTick=performance.now();timer=setInterval(tick,200)}else if(S)save();if(S)headClock()}
 const typing=()=>{const e=document.activeElement;return e&&$('view').contains(e)&&/INPUT|SELECT|TEXTAREA/.test(e.tagName)};
 function tick(){if(!S)return setSpeed(0);const t=performance.now(),by=SPEEDS[speed]*Math.min(1,(t-lastTick)/1000);lastTick=t;const to=S.clock+by,hour=S.clock/60|0,shut=S.now?S.now.cancelled.length:0;runTo(Math.min(DAY,to));
   if(to>=DAY){endDay();S.clock=0;save();if(typing())headerInfo();else render();if(S.news.length)toast(S.news[0]);return}
@@ -47,12 +49,21 @@ const cleanName=(n,d)=>(n||'').trim().slice(0,30)||d,cleanCode=c=>{c=(c||'').toU
 function findTime(pair){const m=nextFree({...D,dep:D.dep},planFor,pair);if(m<0)return toast(pair?'No departure leaves room for the return as well. Try fewer days, another airport or another aircraft.':'No time of day passes every check on the chosen days.');D.dep=m;D.days.forEach(x=>x.off=0);UI.hr={};render()}
 
 const ACT={
-  found(){if(!val('s-base'))return toast('Choose a home base from the suggestions.');const home=val('s-base');if(starter(home)<0)return toast(`The runway at ${C[home][0]} is too short for a base.`);const code=cleanCode(val('s-code'));if(!code)return toast('The code needs 2 or 3 letters or digits, and not only digits.');S=newAirline(val('s-base'),cleanName(val('s-name'),'My airline'),code);S.real=S.zones=true;S.fleet.push(newPlane(starter(home)));S.seen=VERSION;mapState=null;D=K=V=null;UI.stops=null;UI.clock=1440;UI.region=UI.country='';location.hash='overview';commit()},
+  found(){if(!val('s-base'))return toast('Choose a home base from the suggestions.');const home=val('s-base');const code=cleanCode(val('s-code'));if(!code)return toast('The code needs 2 or 3 letters or digits, and not only digits.');S=newAirline(val('s-base'),cleanName(val('s-name'),'My airline'),code);S.real=S.zones=true;S.seen=VERSION;mapState=null;D=K=V=null;UI.stops=null;UI.clock=1440;UI.region=UI.country='';location.hash='overview';commit()},
   rename(){const code=cleanCode(val('set-code'));if(!code)return toast('The code needs 2 or 3 letters or digits, and not only digits.');S.name=cleanName(val('set-name'),S.name);S.code=code;commit('Saved.')},
-  reset(v,el){if(!confirmPress(el,'reset'))return;S=null;D=null;mapState=null;try{localStorage.removeItem(KEY);localStorage.removeItem(OLD_KEY)}catch(e){}render()},
+  reset(){if(!UI.sure)return;UI.sure=false;setSpeed(0);S=null;D=null;mapState=null;try{localStorage.removeItem(KEY);localStorage.removeItem(OLD_KEY)}catch(e){}if(location.hash)location.hash='';render()},
+  billdays(v){UI.billDays=+v;render()},bank(v){UI.bank=v;UI.more=0;render()},morebank(){UI.more=(UI.more||30)+60;render()},
   region(v){UI.region=v;render()},maker(v){UI.maker=v;render()},seen(){S.seen=VERSION;save();render()},speed(v){setSpeed(+v)},notes(){},
-  fly(){flyDay();const L=S.last;commit(`${DAYS[(L.day-1)%7]}: ${num(L.pax)} passengers, ${money(L.profit)} profit${L.cancelled.length?`, ${L.cancelled.length} cancelled`:''}.`)},
-  week(){let n=[],pax=0,profit=0;for(let i=0;i<7;i++){flyDay();n=n.concat(S.news);pax+=S.last.pax;profit+=S.last.profit}S.news=[...new Set(n)].slice(-6);commit(`Seven days: ${num(pax)} passengers, ${money(profit)} profit.`)},
+  fly(){flyDay();const L=S.last;commit(`${DAYS[(L.day-1)%7]}: ${num(L.pax)} passengers, flights earned ${money(L.profit)}${L.cancelled.length?`, ${L.cancelled.length} cancelled`:''}.`)},
+  // Skips days in one go. It stops before a bill that the cash can't cover, and pressing again goes on.
+  skip(v){let news=[],pax=0,days=0,stop='';const from=S.cash,poor=S.cash<0;setSpeed(0);while(days<+v&&!stop){const due=dueTonight();if(!poor&&due>S.cash&&!(days===0&&S.warned===S.day)){S.warned=S.day;stop=`Stopped with ${money(S.cash)} left, because the next bills would take you below zero. Skip again to go on anyway.`;break}
+      flyDay();days++;news=news.concat(S.news);pax+=S.last.pax;if(S.closed)stop='The airline has closed.';else if(S.cash<0&&!poor)stop='Stopped, because you are below zero.';else if(poor&&S.cash>=0)stop='You are above zero again.';else if(S.cash<0&&GRACE-S.low<=3&&days<+v)stop=`Stopped, because the airline closes in ${GRACE-S.low} day${GRACE-S.low===1?'':'s'}.`}
+    if(news.length)S.news=[...new Set(news)].slice(-8);commit(`${stop?stop+' ':''}${days?`${days} day${days===1?'':'s'}: ${num(pax)} passengers, cash ${S.cash>=from?'up':'down'} ${money(Math.abs(S.cash-from))}.`:''}`)},
+  mkweek(v){UI.mkw=+v;render()},
+  repay(v){const[id,q]=v.split(',').map(Number),p=plane(id),n=Math.ceil(p.loan.bal*q),e=repay(p,n);commit(e||(p.loan?`You paid back ${money(n)}. ${money(p.loan.bal)} is left.`:`${p.reg} is paid off.`))},
+  buyout(v){const p=plane(+v);commit(buyOut(p)||`${p.reg} is yours now.`)},
+  letgo(v,el){const p=plane(+v),e=exitProblem(p);if(e)return toast(e);if(inAir(p))return toast('It is in the air. Wait until it lands.');if(!confirmPress(el,'go'+v))return;const n=exitCash(p),back=p.lease;sell(p);D=null;commit(back?`${p.reg} went back and you got ${money(n)}.`:`${p.reg} was sold. That leaves you ${money(n)}.`)},
+  restart(){S=null;D=null;mapState=null;try{localStorage.removeItem(KEY)}catch(e){}location.hash='';render()},
   slothour(v){UI.slotHour=UI.slotHour===+v?null:+v;render()},hour(v){const[a,h]=v.split(',');UI.hr[a]=+h;render()},
   slot(v){const[side,step]=v.split(','),p=plane(planFor),d=Math.max(0,D.days.findIndex(x=>x.ac===planFor)),l=leg(D,d,p.t),now=side==='D'?slotOf(D.from,l.dep):slotOf(D.to,l.arr);let by=(+step-now.step)*5;if(by>720)by-=DAY;if(by<-720)by+=DAY;D.dep=mod(D.dep+by);UI.hr={};render()},
   cotab(v){UI.coTab=v;if(location.hash==='#company')render();else location.hash='company'},schedtab(v){UI.schedTab=v;render()},conn(v){UI.conn=v;render()},rday(v){UI.ratingDay=+v;render()},
@@ -78,14 +89,14 @@ const ACT={
   transferplan(){const to=+val('tgt'),e=movePlan(planFor,to,$('tadj').checked,$('tsafe').checked);if(e)return toast(e);D=null;save();toast('The plan moved.');location.hash='plan-'+to},
   cabin(){const p=plane(planFor),e=refit(p,+val('cab'));commit(e||'The cabin is being changed.')},
   ferry(){const p=plane(planFor),to=val('ferry'),e=to?ferry(p,to):'Choose an airport first.';if(!e)D=null;commit(e||`${p.reg} is on its way to ${C[p.loc][0]}.`)},
-  sell(v,el){if(inAir(plane(planFor)))return toast('It is in the air. Wait until it lands.');if(!confirmPress(el,'sell'))return;const p=plane(planFor);sell(p);D=null;save();location.hash='fleet';toast(`${p.reg} was sold.`)},
+  sell(v,el){const no=exitProblem(plane(planFor));if(no)return toast(no);if(inAir(plane(planFor)))return toast('It is in the air. Wait until it lands.');if(!confirmPress(el,'sell'))return;const p=plane(planFor);sell(p);D=null;save();location.hash='fleet';toast(`${p.reg} is gone. Cash is now ${money(S.cash)}.`)},
   // fleet
   selall(v){const ids=S.fleet.map(p=>p.id);UI.fleetSel=v==='all'?ids:v==='none'?[]:ids.filter(i=>!UI.fleetSel.includes(i));render()},
   bulk(v,el){const cab=val('b-cab'),to=val('b-to'),pl=val('b-plan'),notes=[];if(pl==='clear'&&!confirmPress(el,'bulk'))return;
     for(const id of UI.fleetSel){const p=plane(id);if(cab!=='')refit(p,+cab);if(to){const e=ferry(p,to);if(e)notes.push(`${p.reg}: ${e}`)}if(pl==='on')p.paused=false;if(pl==='off')p.paused=true;if(pl==='clear')planOp(id,'clear')}
     D=null;commit(notes[0]||'Done.')},
-  order(v){const t=+v,n=Math.min(+val('qty'),TIERS[tier()].fleet-S.fleet.length);for(let i=0;i<n;i++)S.fleet.push(orderPlane(t,+val('ocab'),deliveryDay(t)));commit(`Ordered ${n} ${TYPES[t][0]}. You can plan ${n>1?'their weeks':'its week'} now, from the Fleet page.`)},
-  buyused(id){const o=usedOffers().find(o=>o.id===id);if(!o||S.fleet.length>=TIERS[tier()].fleet)return;const p=newPlane(o.t,0);p.cond=o.cond;p.born=S.day-Math.round(365*(3+(90-o.cond)*.35));p.loc=o.loc;S.fleet.push(p);S.used=[...S.used,id].slice(-30);save();location.hash='plan-'+p.id;toast(`${p.reg} is yours. Book a transfer flight from ${C[o.loc][0]}.`)},
+  order(v){const[i,how]=v.split(','),t=+i,n=+val('qty'),price=orderPrice(t,n),e=afford(price,how,n);if(e)return toast(e);let first;for(let k=0;k<n;k++){const p=orderPlane(t,+val('ocab'),deliveryDay(t));S.fleet.push(p);payPlane(p,price,how);first=first||p}UI.qty=1;commit(`${how==='lease'?'Leased':'Bought'} ${n} ${TYPES[t][0]}. ${n>1?'The first arrives':'It arrives'} on day ${first.due}. You can plan ${n>1?'their weeks':'its week'} now, from the Fleet page.`)},
+  buyused(v){const[id,how]=v.split(','),o=usedOffers().find(o=>o.id===id);if(!o)return commit('Another airline was faster.');const price=usedPrice(o),e=afford(price,how);if(e)return toast(e);const p=newPlane(o.t,0);p.cond=o.cond;p.born=S.day-Math.round(365*usedAge(o));p.loc=o.loc;S.fleet.push(p);payPlane(p,price,how);S.used=[...S.used,id].slice(-30);save();location.hash='plan-'+p.id;toast(`${p.reg} is yours. Book a transfer flight from ${C[o.loc][0]}.`)},
   // operations and maintenance
   opsday(v){UI.ops=v;UI.clock=1440;render()},opsflight(v){ACT.editno(v)},
   hire(){const r=document.querySelector('[name=con]:checked');if(!r||+r.value===S.contractor)return toast('Choose a different contractor first.');S.contractor=+r.value;S.hired=S.day;commit(`${contractor()[0]} starts today.`)},
@@ -102,13 +113,14 @@ const ACT={
     save();location.hash='service';toast(`${V.name} is saved.`)},
   // prices
   defprice(k){S.fare[k]={y:100,c:100,k:100};commit('Default prices are back.')},
-  bulkprice(){const a=val('k-ap'),by=+val('k-by'),base=val('k-base');let n=0;UI.bulk={by,base};for(const k of ownPairs()){if(a&&!k.split('-').includes(a))continue;const f=fareOf(k);for(const c of['y','c','k'])if($('k-'+c).checked)f[c]=Math.max(50,Math.min(200,Math.round((base==='now'?f[c]:100)*(1+by/100))));n++}commit(`Changed prices on ${n} route${n===1?'':'s'}.`)}};
+  bulkprice(){const a=val('k-ap'),by=+val('k-by'),base=val('k-base');let n=0;UI.bulk={by,base};for(const k of ownPairs()){if(a&&!k.split('-').includes(a))continue;const f=fareOf(k);for(const c of['y','c','k'])if($('k-'+c).checked)f[c]=Math.max(50,Math.min(200,Math.round((base==='now'?f[c]:100)*(1+by/100))));n++}commit(`Changed prices on ${n} route${n===1?'':'s'}, for flights from ${dayName(firstOpenDay())}.`)}};
 const onSched=()=>location.hash.startsWith('#schedule');
 const fresh=()=>{UI.hr={};if(onSched())newDraft(planFor,D.from,D.to);else newDraft(planFor)};
 // A warning when the aircraft has too little time on the ground.
 const tired=()=>{const u=upkeep(planFor);return u&&u.ratio<1?` ${plane(planFor).reg} now gets only ${Math.round(u.ratio*100)}% of the maintenance time it needs.`:''};
 const newId=()=>Math.max(99,...S.cabins.map(c=>c.id),...S.profiles.map(p=>p.id))+1;
 const INPUT={
+  sure(v,k,el){UI.sure=el.checked},  qty(v){UI.qty=+v},mk(v,k,el){UI.mk={...UI.mk,[k]:el.checked}},
   findap(v){location.hash='airport-'+v},
   clock(v){UI.clock=+v},kcrew(v){K.crew=+v},notes(v){S.notes=v.slice(0,2000);save()},coltime(v){UI.local=v==='local'},stc(v){UI.stCountry=v},
   ac(v){const id=+v;if(D.fresh)D.days.forEach(x=>{if(x.ac)x.ac=id});planFor=id},org(v){D=null;location.hash='schedule-'+v},dst(v,o){D=null;location.hash=`schedule-${o}-${v}`},kname(v){K.name=v.trim()||'My cabin'},kn(v,c){K[c].n=clampTo(Math.round(+v)||0,0,certified(K.t))},kseat(v,c){K[c].seat=+v},kextra(v,c){K[c].extra=+v},
@@ -129,6 +141,6 @@ addEventListener('resize',()=>world&&world.resize());
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>world&&world.draw());
 new MutationObserver(()=>world&&world.draw()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 try{const s=JSON.parse((localStorage.getItem(KEY)||'null').replace(/(?<!SB-)\bRMO\b/g,'KIV').replace(/(?<!SB-)\bBSZ\b/g,'FRU')); // two airports were listed twice in 0.4.0
-if(s&&C[s.base]){S=Object.assign(newAirline(s.base,s.name,s.code),{real:false,zones:false},s);useRealAircraft();useRealZones()}else{const o=JSON.parse(localStorage.getItem(OLD_KEY));if(o&&C[o.base]){migrate(o);save()}}}catch(e){S=null}
+if(s&&C[s.base]){S=Object.assign(newAirline(s.base,s.name,s.code),{real:false,zones:false,cash:null},s);useRealAircraft();useRealZones();useRealMoney()}else{const o=JSON.parse(localStorage.getItem(OLD_KEY));if(o&&C[o.base]){migrate(o);S.cash=null;useRealMoney();save()}}}catch(e){S=null}
 render();
 fetch('land.json').then(r=>r.json()).then(t=>{LAND=topojson.feature(t,t.objects.land);if($('map'))render()}).catch(()=>toast('The map could not load. The rest of the game still works.'));

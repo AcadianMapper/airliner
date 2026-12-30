@@ -2,6 +2,20 @@
 
 Every Skyledger update, newest first. Dates are in UTC.
 
+## 0.5.0 (2026-12-30)
+
+- Money is real now. A new airline starts with $10 million and no aircraft, and closes after two weeks below zero.
+- Lease an aircraft, buy it with a two-year loan, or pay the full price. Every type and every destination in range is open from the start.
+- Aircraft are billed every seven days, and staff are paid every Sunday.
+- Flights pay for fuel, landing, air traffic control, handling, service and maintenance.
+- New finance pages: coming bills, bank statement, profit and loss, balance sheet, aircraft and leases, and loans.
+- Skip to tomorrow, 7 days, 4 weeks or your next delivery. A skip stops before your cash runs out.
+- Flights go on sale three days ahead, and default fares have a new scale.
+- Market analysis shows flights on sale, seats left, past fares and market shares. Rivals start and drop routes and change fares.
+- Used aircraft are cheaper, but burn more fuel and need more maintenance.
+- Starting over has its own page, with a box to tick first.
+- Airlines saved in earlier versions still load. Their aircraft count as fully paid, and they get $10 million in cash.
+
 ## 0.4.1 (2026-12-27)
 
 - The airports of Chișinău and Bishkek were each listed twice. Now each is listed once, which makes 1,969 airports.
